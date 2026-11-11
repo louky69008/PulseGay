@@ -1,0 +1,24 @@
+import { env } from "cloudflare:workers";
+import { requireChatGPTUser } from "../chatgpt-auth";
+import Pulse from "../pulse";
+import { isModerator } from "../../lib/moderation";
+
+export const dynamic = "force-dynamic";
+export const metadata = {
+  title: "Espace membre · PulseGay",
+  robots: { index: false, follow: false },
+};
+
+export default async function Espace() {
+  const user = await requireChatGPTUser("/espace");
+  return (
+    <>
+      {isModerator(user.email, env.PULSEGAY_MODERATOR_EMAIL) && (
+        <div className="moderation-shortcut">
+          <a href="/administration">Modération</a>
+        </div>
+      )}
+      <Pulse />
+    </>
+  );
+}

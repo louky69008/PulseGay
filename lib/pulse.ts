@@ -1,0 +1,475 @@
+type Row = Record<string, string | number | null>;
+type Body = Record<string, unknown>;
+type Statement = {
+  bind(...values: (string | number | null)[]): Statement;
+  first<T = Row>(): Promise<T | null>;
+  all<T = Row>(): Promise<{ results: T[] }>;
+  run(): Promise<{ meta: { changes: number } }>;
+};
+type Database = {
+  prepare(query: string): Statement;
+  batch(statements: Statement[]): Promise<unknown>;
+};
+
+const responseHeaders = {
+  "Cache-Control": "private, no-store",
+  "X-Content-Type-Options": "nosniff",
+};
+const categories = ["sortie", "soiree", "rassemblement"];
+const applicationsCount =
+  "(SELECT COUNT(*) FROM applications counted WHERE counted.chill_id = c.id AND counted.status = 'accepted')";
+const noBlock = (other: string) =>
+  `NOT EXISTS (SELECT 1 FROM blocks bl WHERE (bl.author_id = ?1 AND bl.target_id = ${other}) OR (bl.target_id = ?1 AND bl.author_id = ${other}))`;
+
+class HttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function fail(status: number, message: string): never {
+  throw new HttpError(status, message);
+}
+
+function json(data: unknown, status = 200, headers = {}) {
+  return Response.json(data, {
+    status,
+    headers: { ...responseHeaders, ...headers },
+  });
+}
+
+function value(data: Body, key: string, label: string, max: number, min = 1) {
+  const raw = data[key] ?? "";
+  if (typeof raw !== "string") fail(422, `${label} est invalide.`);
+  const result = raw.trim();
+  if (result.length < min || result.length > max) {
+    fail(422, `${label} doit comporter entre ${min} et ${max} caractères.`);
+  }
+  return result;
+}
+
+function ageOf(birthdate: string) {
+  const parts = new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const today = Object.fromEntries(
+    parts.map((part) => [part.type, Number(part.value)]),
+  );
+  const [year, month, day] = birthdate.split("-").map(Number);
+  const birthdayPassed =
+    today.month > month || (today.month === month && today.day >= day);
+  return today.year - year - Number(!birthdayPassed);
+}
+
+function memberView(row: Row) {
+  const { birthdate, ...member } = row;
+  return { ...member, age: ageOf(String(birthdate)) };
+}
+
+async function payload(request: Request): Promise<Body> {
+  if (request.headers.get("Origin") !== new URL(request.url).origin) {
+    fail(403, "Cette action doit être lancée depuis PulseGay.");
+  }
+  if (!request.headers.get("Content-Type")?.startsWith("application/json")) {
+    fail(415, "Format de données invalide.");
+  }
+  const raw = await request.text();
+  if (raw.length > 20_000) fail(413, "La demande est trop volumineuse.");
+  try {
+    const body: unknown = JSON.parse(raw);
+    if (body && typeof body === "object" && !Array.isArray(body))
+      return body as Body;
+  } catch {
+    fail(400, "La demande est invalide.");
+  }
+  return fail(400, "La demande est invalide.");
+}
+
+export async function handlePulse(
+  request: Request,
+  db: Database,
+  viewerId: string | null,
+) {
+  if (!viewerId)
+    return json({ error: "Connecte-toi à PulseGay pour continuer." }, 401);
+
+  const query = (sql: string, ...values: (string | number | null)[]) =>
+    db.prepare(sql).bind(...values);
+  const list = async (sql: string, ...values: (string | number | null)[]) =>
+    (await query(sql, ...values).all()).results;
+  const now = new Date().toISOString();
+
+  const chat = async (id: string) => {
+    const thread = await query(
+      `
+      SELECT a.id, a.status, a.applicant_id, c.owner_id, c.cancelled_at
+      FROM applications a JOIN chills c ON c.id = a.chill_id
+      WHERE a.id = ?2 AND (a.applicant_id = ?1 OR c.owner_id = ?1)
+        AND ${noBlock("CASE WHEN a.applicant_id = ?1 THEN c.owner_id ELSE a.applicant_id END")}
+    `,
+      viewerId,
+      id,
+    ).first();
+    if (!thread) fail(404, "Discussion introuvable.");
+    return thread;
+  };
+
+  try {
+    const account = await query(
+      "SELECT id, pseudo, city, bio, birthdate FROM members WHERE id = ?",
+      viewerId,
+    ).first();
+    const url = new URL(request.url);
+    const data = request.method === "POST" ? await payload(request) : null;
+
+    if (data?.action === "profile") {
+      const pseudo = value(data, "pseudo", "Le pseudo", 32, 2);
+      const city = value(data, "city", "La ville", 60);
+      const bio = value(data, "bio", "La bio", 400, 0);
+      const birthdate =
+        account && (data.birthdate === undefined || data.birthdate === "")
+          ? String(account.birthdate)
+          : value(data, "birthdate", "La date de naissance", 10, 10);
+      const parsed = new Date(birthdate + "T00:00:00.000Z");
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(birthdate) ||
+        !Number.isFinite(+parsed) ||
+        parsed.toISOString().slice(0, 10) !== birthdate ||
+        ageOf(birthdate) < 18 ||
+        ageOf(birthdate) > 120
+      ) {
+        fail(
+          422,
+          "Une date de naissance valide et un âge minimum de 18 ans sont requis.",
+        );
+      }
+      if (!account && data.consent !== true)
+        fail(422, "Ton consentement est requis.");
+      if (account && birthdate !== account.birthdate)
+        fail(422, "La date de naissance ne peut pas être modifiée ici.");
+      const updated = await query(
+        `
+        INSERT INTO members (id,pseudo,birthdate,city,bio,consent_at)
+        SELECT ?1,?2,?3,?4,?5,?6 WHERE NOT EXISTS
+          (SELECT 1 FROM members WHERE lower(pseudo) = lower(?2) AND id <> ?1)
+        ON CONFLICT(id) DO UPDATE SET pseudo=excluded.pseudo, city=excluded.city, bio=excluded.bio
+      `,
+        viewerId,
+        pseudo,
+        birthdate,
+        city,
+        bio,
+        now,
+      ).run();
+      if (!updated.meta.changes) fail(409, "Ce pseudo est déjà pris.");
+      return json({ ok: true });
+    }
+    if (!account) {
+      if (data || url.search)
+        fail(403, "Complète ton profil et confirme ta majorité.");
+      return json({
+        account: null,
+        chills: [],
+        applications: [],
+        members: [],
+        notifications: [],
+      });
+    }
+    if (ageOf(String(account.birthdate)) < 18)
+      fail(403, "PulseGay est réservé aux adultes.");
+
+    if (!data && url.searchParams.has("chat")) {
+      const id = url.searchParams.get("chat")!;
+      await chat(id);
+      const recent = await list(
+        `
+        SELECT id,sender_id,body,created_at FROM messages WHERE application_id=?
+        ORDER BY created_at DESC,id DESC LIMIT 100
+      `,
+        id,
+      );
+      return json({ messages: recent.reverse() });
+    }
+
+    if (!data && url.searchParams.has("export")) {
+      const [chills, applications, messages, blocks, reports] =
+        await Promise.all([
+          list(
+            `SELECT c.*, p.address FROM chills c LEFT JOIN meeting_places p ON p.chill_id=c.id WHERE c.owner_id=?`,
+            viewerId,
+          ),
+          list("SELECT * FROM applications WHERE applicant_id=?", viewerId),
+          list("SELECT * FROM messages WHERE sender_id=?", viewerId),
+          list("SELECT target_id FROM blocks WHERE author_id=?", viewerId),
+          list(
+            "SELECT kind,target_id,reason,created_at FROM reports WHERE author_id=?",
+            viewerId,
+          ),
+        ]);
+      return json(
+        { profile: account, chills, applications, messages, blocks, reports },
+        200,
+        {
+          "Content-Disposition":
+            'attachment; filename="mes-donnees-pulsegay.json"',
+        },
+      );
+    }
+
+    if (!data) {
+      const [chills, applications, members, notifications] = await Promise.all([
+        list(
+          `
+          SELECT c.id,c.owner_id,c.title,c.description,c.category,c.city,c.district,c.starts_at,
+            c.capacity,c.cancelled_at,p.pseudo AS organizer,a.id AS application_id,a.status,
+            ${applicationsCount} AS taken,
+            CASE WHEN c.owner_id=?1 OR a.status='accepted' THEN place.address ELSE NULL END AS address
+          FROM chills c JOIN members p ON p.id=c.owner_id
+          LEFT JOIN applications a ON a.chill_id=c.id AND a.applicant_id=?1
+          LEFT JOIN meeting_places place ON place.chill_id=c.id
+          WHERE ((c.cancelled_at IS NULL AND c.starts_at>?2) OR c.owner_id=?1 OR a.id IS NOT NULL)
+            AND ${noBlock("c.owner_id")}
+          ORDER BY c.starts_at,c.id LIMIT 100
+        `,
+          viewerId,
+          now,
+        ),
+        list(
+          `
+          SELECT a.id,a.chill_id,c.title,a.applicant_id,m.pseudo,a.note,a.status,a.decided_at
+          FROM applications a JOIN chills c ON c.id=a.chill_id JOIN members m ON m.id=a.applicant_id
+          WHERE c.owner_id=?1 AND ${noBlock("a.applicant_id")} ORDER BY a.created_at DESC LIMIT 100
+        `,
+          viewerId,
+        ),
+        list(
+          `
+          SELECT m.id,m.pseudo,m.bio,m.city,m.birthdate FROM members m
+          WHERE m.id<>?1 AND ${noBlock("m.id")}
+          ORDER BY CASE WHEN m.city=?2 COLLATE NOCASE THEN 0 ELSE 1 END, m.pseudo LIMIT 100
+        `,
+          viewerId,
+          String(account.city),
+        ),
+        list(
+          `
+          SELECT a.id,c.id AS chill_id,c.title,a.status,c.cancelled_at,a.decided_at
+          FROM applications a JOIN chills c ON c.id=a.chill_id
+          WHERE a.applicant_id=?1 AND (a.status<>'pending' OR c.cancelled_at IS NOT NULL)
+            AND ${noBlock("c.owner_id")} ORDER BY COALESCE(c.cancelled_at,a.decided_at) DESC LIMIT 30
+        `,
+          viewerId,
+        ),
+      ]);
+      return json({
+        account: memberView(account),
+        chills: chills.map(({ address, ...chill }) =>
+          address === null ? chill : { ...chill, address },
+        ),
+        applications,
+        members: members.map(memberView),
+        notifications,
+      });
+    }
+
+    if (data.action === "create") {
+      const title = value(data, "title", "Le titre", 90, 3);
+      const description = value(data, "description", "La description", 2000, 5);
+      const category = value(data, "category", "Le type", 24);
+      const city = value(data, "city", "La ville", 60);
+      const district = value(data, "district", "Le quartier", 70, 0);
+      const dateInput = value(data, "starts_at", "La date du chill", 36);
+      const start = new Date(dateInput);
+      const capacity = Number(data.capacity);
+      const address = value(data, "address", "Le lieu de rendez-vous", 240, 0);
+      if (!categories.includes(category)) fail(422, "Type de chill inconnu.");
+      if (!Number.isFinite(+start) || start <= new Date(now))
+        fail(422, "Choisis une date future.");
+      if (!Number.isInteger(capacity) || capacity < 1 || capacity > 150)
+        fail(422, "Prévois entre 1 et 150 places.");
+      const id = crypto.randomUUID();
+      await db.batch([
+        query(
+          `INSERT INTO chills (id,owner_id,title,description,category,city,district,starts_at,capacity)
+          VALUES (?,?,?,?,?,?,?,?,?)`,
+          id,
+          viewerId,
+          title,
+          description,
+          category,
+          city,
+          district,
+          start.toISOString(),
+          capacity,
+        ),
+        query(
+          "INSERT INTO meeting_places (chill_id,address) VALUES (?,?)",
+          id,
+          address,
+        ),
+      ]);
+      return json({ id });
+    }
+
+    if (data.action === "delete") {
+      if (data.confirm !== "SUPPRIMER")
+        fail(422, "Saisis SUPPRIMER pour confirmer.");
+      await query("DELETE FROM members WHERE id=?", viewerId).run();
+      return json({ ok: true });
+    }
+
+    const id = value(data, "id", "L’identifiant", 256);
+    switch (data.action) {
+      case "apply": {
+        const note = value(data, "note", "Le message", 500, 2);
+        const result = await query(
+          `
+          INSERT INTO applications (id,chill_id,applicant_id,note,created_at)
+          SELECT ?3,c.id,?1,?4,?5 FROM chills c
+          WHERE c.id=?2 AND c.owner_id<>?1 AND c.cancelled_at IS NULL AND c.starts_at>?5
+            AND ${applicationsCount} < c.capacity AND ${noBlock("c.owner_id")}
+          ON CONFLICT(chill_id,applicant_id) DO NOTHING
+        `,
+          viewerId,
+          id,
+          crypto.randomUUID(),
+          note,
+          now,
+        ).run();
+        if (!result.meta.changes)
+          fail(409, "Candidature déjà envoyée ou chill indisponible.");
+        break;
+      }
+      case "decide": {
+        const status = data.status;
+        if (status !== "accepted" && status !== "rejected")
+          fail(422, "Décision invalide.");
+        const thread = await chat(id);
+        if (thread.owner_id !== viewerId) fail(404, "Candidature introuvable.");
+        const result = await query(
+          `
+          UPDATE applications SET status=?3,decided_at=?4 WHERE id=?2 AND status='pending'
+            AND ${noBlock("applications.applicant_id")}
+            AND EXISTS (SELECT 1 FROM chills c WHERE c.id=applications.chill_id
+              AND c.owner_id=?1 AND c.cancelled_at IS NULL AND c.starts_at>?4
+              AND (?3='rejected' OR ${applicationsCount} < c.capacity))
+        `,
+          viewerId,
+          id,
+          status,
+          now,
+        ).run();
+        if (!result.meta.changes)
+          fail(
+            409,
+            "Le chill est complet, terminé ou cette candidature a déjà été traitée.",
+          );
+        break;
+      }
+      case "cancel": {
+        const result = await query(
+          "UPDATE chills SET cancelled_at=? WHERE id=? AND owner_id=? AND cancelled_at IS NULL",
+          now,
+          id,
+          viewerId,
+        ).run();
+        if (!result.meta.changes)
+          fail(404, "Chill introuvable ou déjà annulé.");
+        break;
+      }
+      case "send": {
+        const body = value(data, "body", "Le message", 2000);
+        const thread = await chat(id);
+        if (thread.cancelled_at || thread.status === "rejected")
+          fail(409, "Cette discussion est fermée.");
+        const result = await query(
+          `
+          INSERT INTO messages (id,application_id,sender_id,body,created_at)
+          SELECT ?3,a.id,?1,?4,?5 FROM applications a JOIN chills c ON c.id=a.chill_id
+          WHERE a.id=?2 AND c.cancelled_at IS NULL AND a.status<>'rejected'
+            AND (a.applicant_id=?1 OR c.owner_id=?1)
+            AND ${noBlock("CASE WHEN a.applicant_id = ?1 THEN c.owner_id ELSE a.applicant_id END")}
+        `,
+          viewerId,
+          id,
+          crypto.randomUUID(),
+          body,
+          now,
+        ).run();
+        if (!result.meta.changes) fail(409, "Cette discussion est fermée.");
+        break;
+      }
+      case "block": {
+        const result = await query(
+          `
+          INSERT INTO blocks (author_id,target_id) SELECT ?1,id FROM members WHERE id=?2 AND id<>?1
+          ON CONFLICT(author_id,target_id) DO NOTHING
+        `,
+          viewerId,
+          id,
+        ).run();
+        if (!result.meta.changes)
+          fail(409, "Membre indisponible ou déjà bloqué.");
+        break;
+      }
+      case "report": {
+        const kind = data.kind;
+        const reason = value(data, "reason", "Le motif", 500, 3);
+        if (kind === "message") {
+          const message = await query(
+            "SELECT application_id FROM messages WHERE id=?",
+            id,
+          ).first();
+          if (!message) fail(404, "Message introuvable.");
+          await chat(String(message.application_id));
+        } else if (kind === "member") {
+          if (!(await query("SELECT id FROM members WHERE id=?", id).first()))
+            fail(404, "Membre introuvable.");
+        } else if (kind === "chill") {
+          if (
+            !(await query(
+              `SELECT c.id FROM chills c WHERE c.id=?2 AND ${noBlock("c.owner_id")}`,
+              viewerId,
+              id,
+            ).first())
+          )
+            fail(404, "Chill introuvable.");
+        } else {
+          fail(422, "Type de signalement inconnu.");
+        }
+        const result = await query(
+          `
+          INSERT INTO reports (id,author_id,kind,target_id,reason,created_at) VALUES (?,?,?,?,?,?)
+          ON CONFLICT(author_id,kind,target_id) DO NOTHING
+        `,
+          crypto.randomUUID(),
+          viewerId,
+          kind,
+          id,
+          reason,
+          now,
+        ).run();
+        if (!result.meta.changes)
+          fail(409, "Ton signalement a déjà été enregistré.");
+        break;
+      }
+      default:
+        fail(400, "Action inconnue.");
+    }
+    return json({ ok: true });
+  } catch (error) {
+    if (error instanceof HttpError)
+      return json({ error: error.message }, error.status);
+    console.error(
+      "PulseGay: échec de la requête D1",
+      error instanceof Error ? error.name : "Unknown",
+    );
+    return json({ error: "Cette action est momentanément indisponible." }, 500);
+  }
+}

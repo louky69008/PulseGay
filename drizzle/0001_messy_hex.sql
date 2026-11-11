@@ -1,0 +1,1 @@
+ALTER TABLE `reports` ADD `resolved_at` text;

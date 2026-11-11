@@ -1,0 +1,130 @@
+import {
+  check,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+
+export const members = sqliteTable(
+  "members",
+  {
+    id: text().primaryKey(),
+    pseudo: text().notNull(),
+    birthdate: text().notNull(),
+    city: text().notNull(),
+    bio: text().notNull(),
+    consent_at: text().notNull(),
+  },
+  (t) => [uniqueIndex("member_pseudo").on(sql`lower(${t.pseudo})`)],
+);
+
+export const chills = sqliteTable(
+  "chills",
+  {
+    id: text().primaryKey(),
+    owner_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    title: text().notNull(),
+    description: text().notNull(),
+    category: text().notNull(),
+    city: text().notNull(),
+    district: text().notNull(),
+    starts_at: text().notNull(),
+    capacity: integer().notNull(),
+    cancelled_at: text(),
+  },
+  (t) => [
+    index("chills_start").on(t.starts_at),
+    index("chills_owner").on(t.owner_id),
+    check("chill_capacity", sql`${t.capacity} BETWEEN 1 AND 150`),
+  ],
+);
+
+export const meetingPlaces = sqliteTable("meeting_places", {
+  chill_id: text()
+    .primaryKey()
+    .references(() => chills.id, { onDelete: "cascade" }),
+  address: text().notNull(),
+});
+
+export const applications = sqliteTable(
+  "applications",
+  {
+    id: text().primaryKey(),
+    chill_id: text()
+      .notNull()
+      .references(() => chills.id, { onDelete: "cascade" }),
+    applicant_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    note: text().notNull(),
+    status: text({ enum: ["pending", "accepted", "rejected"] })
+      .notNull()
+      .default("pending"),
+    created_at: text().notNull(),
+    decided_at: text(),
+  },
+  (t) => [
+    uniqueIndex("application_per_chill").on(t.chill_id, t.applicant_id),
+    index("application_candidate").on(t.applicant_id),
+    check(
+      "application_status",
+      sql`${t.status} IN ('pending','accepted','rejected')`,
+    ),
+  ],
+);
+
+export const messages = sqliteTable(
+  "messages",
+  {
+    id: text().primaryKey(),
+    application_id: text()
+      .notNull()
+      .references(() => applications.id, { onDelete: "cascade" }),
+    sender_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    body: text().notNull(),
+    created_at: text().notNull(),
+  },
+  (t) => [index("chat_chronological").on(t.application_id, t.created_at)],
+);
+
+export const blocks = sqliteTable(
+  "blocks",
+  {
+    author_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    target_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.author_id, t.target_id] }),
+    index("blocks_target").on(t.target_id),
+  ],
+);
+
+export const reports = sqliteTable(
+  "reports",
+  {
+    id: text().primaryKey(),
+    author_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    kind: text({ enum: ["member", "message", "chill"] }).notNull(),
+    target_id: text().notNull(),
+    reason: text().notNull(),
+    created_at: text().notNull(),
+    resolved_at: text(),
+  },
+  (t) => [
+    uniqueIndex("one_report_per_target").on(t.author_id, t.kind, t.target_id),
+  ],
+);
