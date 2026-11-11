@@ -101,6 +101,28 @@ const profile = (pseudo, birthdate = "1998-03-18") => ({
   consent: true,
 });
 
+test("la migration du profil conserve les comptes déjà inscrits", () => {
+  const sql = new DatabaseSync(":memory:");
+  sql.exec("PRAGMA foreign_keys=ON");
+  const migrations = new URL("../drizzle/", import.meta.url);
+  for (const file of readdirSync(migrations).filter((f) => /^000[0-4]_.*\.sql$/.test(f)).sort())
+    sql.exec(readFileSync(new URL(file, migrations), "utf8"));
+  sql.prepare("INSERT INTO members(id,pseudo,birthdate,city,bio,consent_at,joined_at) VALUES(?,?,?,?,?,?,?)")
+    .run("legacy", "Ancien membre", "1990-01-01", "Paris", "Bio", "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
+  sql.prepare("INSERT INTO member_locations(member_id,mode,latitude,longitude,updated_at) VALUES(?,?,?,?,?)")
+    .run("legacy", "approximate", 48000000, 2000000, "2026-01-01T00:00:00.000Z");
+  sql.exec("BEGIN");
+  for (const file of readdirSync(migrations).filter((f) => /^000[5-7]_.*\.sql$/.test(f)).sort())
+    sql.exec(readFileSync(new URL(file, migrations), "utf8"));
+  sql.exec("COMMIT");
+  const migrated = sql.prepare("SELECT pseudo,show_age,x_handle,identity,health_preference FROM members WHERE id='legacy'").get();
+  assert.deepEqual({ ...migrated }, { pseudo: "Ancien membre", show_age: 1, x_handle: "", identity: null, health_preference: null });
+  assert.equal(sql.prepare("SELECT mode FROM member_locations WHERE member_id='legacy'").get().mode, "approximate");
+  assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(), []);
+  assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(), []);
+  assert.throws(() => sql.prepare("UPDATE members SET show_age=2 WHERE id='legacy'").run());
+});
+
 test("la grille et les portraits exigent un profil PulseGay inscrit", async () => {
   const call = fixture();
   assert.equal((await call("membre", profile("Membre existant")))[0], 200);
@@ -155,6 +177,96 @@ test("le membre peut modifier son profil sans ressaisir sa date de naissance", a
   const exported = (await call("adult", undefined, "?export=1"))[1];
   assert.equal(exported.profile.birthdate, "1998-03-18");
   assert.equal((await call("adult", profile("Membre", "1995-01-01")))[0], 422);
+});
+
+test("l’âge masqué reste visible pour son propriétaire, pas pour les autres membres ni les matchs", async () => {
+  const call = fixture();
+  await call("a", profile("Alpha"));
+  await call("b", profile("Bravo"));
+  const edit = { action: "profile", pseudo: "Bravo", city: "Paris", bio: "Salut" };
+  assert.equal((await call("b"))[1].account.showAge, true);
+  assert.equal((await call("b", { ...edit, showAge: false, bio: "a".repeat(500) }))[0], 200);
+  assert.equal((await call("b", { ...edit, bio: "b".repeat(501) }))[0], 422);
+  assert.equal((await call("b", { ...edit, showAge: "false" }))[0], 422);
+  const own = (await call("b"))[1].account;
+  assert.equal(typeof own.age, "number");
+  assert.equal(own.showAge, false);
+  const peers = (await call("a"))[1].members;
+  assert.equal(peers[0].age, null);
+  assert.equal("birthdate" in peers[0], false);
+  await call("a", { action: "like", id: "b", liked: true });
+  await call("b", { action: "like", id: "a", liked: true });
+  assert.equal((await call("a"))[1].matches[0].age, null);
+  assert.equal((await call("a", undefined, "?member=b"))[1].member.age, null);
+  const exported = (await call("b", undefined, "?export=1"))[1].profile;
+  assert.equal(exported.show_age, 0);
+  assert.equal((await call("b", edit))[0], 200);
+  assert.equal((await call("b"))[1].account.showAge, false);
+  assert.equal((await call("b", { ...edit, showAge: true }))[0], 200);
+  assert.equal(typeof (await call("a"))[1].members[0].age, "number");
+});
+
+test("les identifiants sociaux sont publiés sur le détail, effaçables et absents des listes", async () => {
+  const call = fixture();
+  await call("a", profile("Alpha"));
+  await call("b", profile("Bravo"));
+  const edit = { action: "profile", pseudo: "Bravo", city: "Paris", bio: "Salut" };
+  assert.equal((await call("b", { ...edit, xHandle: "@bravo.x", snapchatHandle: "bravo_snap", instagramHandle: "bravo.insta" }))[0], 200);
+  const account = (await call("b"))[1].account;
+  assert.equal(account.xHandle, "bravo.x");
+  assert.equal(account.snapchatHandle, "bravo_snap");
+  assert.equal(account.instagramHandle, "bravo.insta");
+  const grid = (await call("a"))[1].members[0];
+  assert.equal("xHandle" in grid, false);
+  assert.equal("x_handle" in grid, false);
+  assert.equal("birthdate" in grid, false);
+  assert.equal((await call("a", undefined, "?member=b"))[1].member.instagramHandle, "bravo.insta");
+  assert.equal((await call(null, undefined, "?member=b"))[0], 401);
+  assert.equal((await call("stranger", undefined, "?member=b"))[0], 403);
+  assert.equal((await call("b", { ...edit, xHandle: "https://example.com" }))[0], 422);
+  assert.equal((await call("b", { ...edit, snapchatHandle: "avec espace" }))[0], 422);
+  assert.equal((await call("b", { ...edit, xHandle: "" }))[0], 200);
+  assert.equal((await call("b"))[1].account.xHandle, "");
+  assert.equal((await call("a", undefined, "?member=b"))[1].member.snapchatHandle, "bravo_snap");
+  await call("a", { action: "block", id: "b" });
+  assert.equal((await call("a", undefined, "?member=b"))[0], 404);
+  assert.equal((await call("b", undefined, "?member=a"))[0], 404);
+});
+
+test("les choix sensibles exigent un accord distinct et disparaissent dès leur retrait", async () => {
+  const call = fixture();
+  await call("a", profile("Alpha"));
+  await call("b", profile("Bravo"));
+  const edit = { action: "profile", pseudo: "Bravo", city: "Paris", bio: "Salut" };
+  assert.equal((await call("b", { ...edit, identity: "gay" }))[0], 422);
+  assert.equal((await call("b", { ...edit, healthPreference: "prep" }))[0], 422);
+  assert.equal((await call("b", { ...edit, identity: "unknown", identityConsent: true }))[0], 422);
+  assert.equal((await call("b", { ...edit, identity: "bi", identityConsent: true, healthPreference: "prep", healthConsent: true }))[0], 200);
+  const own = (await call("b"))[1].account;
+  assert.equal(own.identity, "bi");
+  assert.equal(own.identityConsent, true);
+  assert.equal(own.healthPreference, "prep");
+  assert.equal(own.healthConsent, true);
+  assert.equal((await call("b", edit))[0], 200);
+  assert.equal((await call("b"))[1].account.healthPreference, "prep");
+  assert.equal((await call("a", undefined, "?member=b"))[1].member.identity, "bi");
+  assert.equal((await call("a", undefined, "?member=b"))[1].member.healthPreference, "prep");
+  assert.equal("identity" in (await call("a"))[1].members[0], false);
+  call.sql.prepare("UPDATE members SET identity_consent_at=NULL,health_consent_at=NULL WHERE id='b'").run();
+  assert.equal((await call("a", undefined, "?member=b"))[1].member.identity, "");
+  assert.equal((await call("a", undefined, "?member=b"))[1].member.healthPreference, "");
+  assert.equal((await call("b", { ...edit, identity: "bi", identityConsent: true, healthPreference: "prep", healthConsent: true }))[0], 200);
+  const exported = (await call("b", undefined, "?export=1"))[1].profile;
+  assert.equal(exported.identity, "bi");
+  assert.match(exported.identity_consent_at, /^\d{4}-/);
+  assert.equal((await call("b", { ...edit, identity: "", healthPreference: "" }))[0], 200);
+  assert.equal((await call("a", undefined, "?member=b"))[1].member.identity, "");
+  assert.equal((await call("a", undefined, "?member=b"))[1].member.healthPreference, "");
+  const cleared = (await call("b", undefined, "?export=1"))[1].profile;
+  assert.equal(cleared.identity, null);
+  assert.equal(cleared.identity_consent_at, null);
+  assert.equal(cleared.health_preference, null);
+  assert.equal(cleared.health_consent_at, null);
 });
 
 test("seul un candidat accepté peut lire l’adresse et la capacité est respectée", async () => {

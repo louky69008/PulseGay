@@ -18,11 +18,22 @@ export const members = sqliteTable(
     birthdate: text().notNull(),
     city: text().notNull(),
     bio: text().notNull(),
+    show_age: integer().notNull().default(1),
+    x_handle: text().notNull().default(""),
+    snapchat_handle: text().notNull().default(""),
+    instagram_handle: text().notNull().default(""),
+    identity: text(),
+    identity_consent_at: text(),
+    health_preference: text(),
+    health_consent_at: text(),
     consent_at: text().notNull(),
     joined_at: text(),
     last_seen_at: text(),
   },
-  (t) => [uniqueIndex("member_pseudo").on(sql`lower(${t.pseudo})`)],
+  (t) => [
+    uniqueIndex("member_pseudo").on(sql`lower(${t.pseudo})`),
+    check("member_show_age", sql`${t.show_age} IN (0,1)`),
+  ],
 );
 
 export const chills = sqliteTable(

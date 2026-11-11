@@ -30,12 +30,17 @@ const previewData: MapData = {
   })),
 };
 
-export default async function Carte() {
-  const user = await requireChatGPTUser("/espace/carte");
+export default async function Carte({
+  searchParams,
+}: {
+  searchParams: Promise<{ depuis?: string | string[] }>;
+}) {
+  const fromProfile = (await searchParams).depuis === "profil";
+  const user = await requireChatGPTUser(fromProfile ? "/espace/carte?depuis=profil" : "/espace/carte");
   if (isSiteDesigner(user.email, env.PULSEGAY_OWNER_EMAIL))
-    return <MemberMap previewData={previewData} />;
+    return <MemberMap previewData={previewData} fromProfile={fromProfile} />;
   const access = await memberAccess(user);
   if (access === 403) redirect("/espace?onglet=decouvrir");
   if (access === 503) throw new Error("La carte est momentanément indisponible.");
-  return <MemberMap />;
+  return <MemberMap fromProfile={fromProfile} />;
 }

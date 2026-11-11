@@ -36,6 +36,27 @@
       "when": 1794388292465,
       "tag": "0004_spicy_colossus",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1794393868228,
+      "tag": "0005_modern_spencer_smythe",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1794394002510,
+      "tag": "0006_busy_mongoose",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1794394067372,
+      "tag": "0007_fine_siren",
+      "breakpoints": true
     }
   ]
 }

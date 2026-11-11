@@ -17,7 +17,7 @@ export const previewData: Data = {
     photo: null,
   },
   members: [
-    { id: "milo", pseudo: "Milo", age: 28, city: "Lyon", bio: "Concerts et balades.", online: true, liked: true, ...portrait(0) },
+    { id: "milo", pseudo: "Milo", age: 28, city: "Lyon", bio: "Concerts et balades.", online: true, liked: true, instagramHandle: "milo_exemple", ...portrait(0) },
     { id: "sacha", pseudo: "Sacha", age: 31, city: "Lyon", bio: "Expo, jeux et sorties.", online: true, ...portrait(1) },
     { id: "elias", pseudo: "Élias", age: 27, city: "Marseille", bio: "Photographie et voyage.", online: false, ...portrait(2) },
     { id: "ilyes", pseudo: "Ilyès", age: 30, city: "Paris", bio: "Jazz, cuisine et rencontres de groupe.", online: true, ...portrait(5) },

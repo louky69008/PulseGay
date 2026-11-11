@@ -144,12 +144,12 @@ function normalizeCity(city: string) {
   return city.trim().normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("fr");
 }
 
-export function MemberMap({ previewData }: { previewData?: MapData }) {
+export function MemberMap({ previewData, fromProfile = false }: { previewData?: MapData; fromProfile?: boolean }) {
   const [data, setData] = useState<MapData | null>(previewData ?? null);
   const [query, setQuery] = useState("");
   const [city, setCity] = useState("");
   const [view, setView] = useState<"map" | "list">("map");
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState(fromProfile);
   const [mode, setMode] = useState<Sharing | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -245,7 +245,9 @@ export function MemberMap({ previewData }: { previewData?: MapData }) {
 
   return (
     <main className="pulse-map-page">
-      <a className="pulse-map-back" href="/espace?onglet=decouvrir"><ArrowLeft size={17} /> Découvrir</a>
+      <a className="pulse-map-back" href={fromProfile ? "/espace?onglet=profil" : "/espace?onglet=decouvrir"}>
+        <ArrowLeft size={17} /> {fromProfile ? "Mon profil" : "Découvrir"}
+      </a>
       <header className="pulse-map-heading">
         <h1>À proximité</h1>
         {!previewData && <button type="button" aria-label="Actualiser les positions" onClick={() => void refresh()}>

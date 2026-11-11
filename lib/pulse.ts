@@ -1,3 +1,5 @@
+import { HEALTH_OPTIONS, IDENTITY_OPTIONS } from "./profile-options.ts";
+
 type Row = Record<string, string | number | null>;
 type Body = Record<string, unknown>;
 type Statement = {
@@ -51,6 +53,40 @@ function value(data: Body, key: string, label: string, max: number, min = 1) {
   return result;
 }
 
+function socialHandle(data: Body, key: string, label: string, current: unknown) {
+  if (data[key] === undefined) return String(current ?? "");
+  const input = value(data, key, label, 31, 0);
+  const handle = input.startsWith("@") ? input.slice(1) : input;
+  if (handle && !/^[A-Za-z0-9._-]{1,30}$/.test(handle)) {
+    fail(422, `${label} doit être un identifiant de 30 caractères maximum, sans espace ni lien.`);
+  }
+  return handle;
+}
+
+function sensitiveChoice(
+  data: Body,
+  key: string,
+  consentKey: string,
+  label: string,
+  options: readonly { value: string; label: string }[],
+  currentValue: unknown,
+  currentConsentAt: unknown,
+  now: string,
+) {
+  if (data[key] === undefined) {
+    if (data[consentKey] !== undefined) fail(422, `${label} est requis pour modifier le consentement.`);
+    return { value: currentValue === null ? null : String(currentValue ?? "") || null, consentAt: currentConsentAt === null ? null : String(currentConsentAt ?? "") || null };
+  }
+  const choice = value(data, key, label, 30, 0);
+  if (!choice) return { value: null, consentAt: null };
+  if (!options.some((option) => option.value === choice)) fail(422, `${label} est invalide.`);
+  if (data[consentKey] !== true) fail(422, `Ton consentement explicite est requis pour publier ${label.toLowerCase()}.`);
+  return {
+    value: choice,
+    consentAt: currentValue === choice && currentConsentAt ? String(currentConsentAt) : now,
+  };
+}
+
 export function ageOf(birthdate: string) {
   const parts = new Intl.DateTimeFormat("fr-FR", {
     timeZone: "Europe/Paris",
@@ -68,21 +104,24 @@ export function ageOf(birthdate: string) {
 }
 
 function memberView(row: Row) {
-  const { birthdate, has_photo, last_seen_at, liked, ...member } = row;
   return {
-    ...member,
-    age: ageOf(String(birthdate)),
-    photo: has_photo
+    id: row.id,
+    pseudo: row.pseudo,
+    city: row.city,
+    ...(row.bio !== undefined ? { bio: row.bio } : {}),
+    ...(row.joined_at !== undefined ? { joined_at: row.joined_at } : {}),
+    age: Number(row.show_age) === 0 ? null : ageOf(String(row.birthdate)),
+    photo: row.has_photo
       ? `/api/portrait?id=${encodeURIComponent(String(row.id))}`
       : null,
-    ...(last_seen_at !== undefined
+    ...(row.last_seen_at !== undefined
       ? {
           online:
-            typeof last_seen_at === "string" &&
-            Date.now() - Date.parse(last_seen_at) < 15 * 60_000,
+            typeof row.last_seen_at === "string" &&
+            Date.now() - Date.parse(row.last_seen_at) < 15 * 60_000,
         }
       : {}),
-    ...(liked !== undefined ? { liked: Boolean(liked) } : {}),
+    ...(row.liked !== undefined ? { liked: Boolean(row.liked) } : {}),
   };
 }
 
@@ -148,7 +187,7 @@ export async function handlePulse(
 
   try {
     const account = await query(
-      "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.joined_at,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
+      "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.joined_at,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
       viewerId,
     ).first();
     const url = new URL(request.url);
@@ -157,7 +196,18 @@ export async function handlePulse(
     if (data?.action === "profile") {
       const pseudo = value(data, "pseudo", "Le pseudo", 32, 2);
       const city = value(data, "city", "La ville", 60);
-      const bio = value(data, "bio", "La bio", 400, 0);
+      const bio = value(data, "bio", "La bio", 500, 0);
+      const showAge =
+        data.showAge === undefined
+          ? Number(account?.show_age ?? 1)
+          : typeof data.showAge === "boolean"
+            ? Number(data.showAge)
+            : fail(422, "Le choix d’afficher l’âge est invalide.");
+      const xHandle = socialHandle(data, "xHandle", "Le pseudo X", account?.x_handle);
+      const snapchatHandle = socialHandle(data, "snapchatHandle", "Le pseudo Snapchat", account?.snapchat_handle);
+      const instagramHandle = socialHandle(data, "instagramHandle", "Le pseudo Instagram", account?.instagram_handle);
+      const identity = sensitiveChoice(data, "identity", "identityConsent", "L’identité", IDENTITY_OPTIONS, account?.identity, account?.identity_consent_at, now);
+      const health = sensitiveChoice(data, "healthPreference", "healthConsent", "La préférence de santé", HEALTH_OPTIONS, account?.health_preference, account?.health_consent_at, now);
       const birthdate =
         account && (data.birthdate === undefined || data.birthdate === "")
           ? String(account.birthdate)
@@ -181,10 +231,15 @@ export async function handlePulse(
         fail(422, "La date de naissance ne peut pas être modifiée ici.");
       const updated = await query(
         `
-        INSERT INTO members (id,pseudo,birthdate,city,bio,consent_at,joined_at)
-        SELECT ?1,?2,?3,?4,?5,?6,?6 WHERE NOT EXISTS
+        INSERT INTO members (id,pseudo,birthdate,city,bio,consent_at,joined_at,show_age,x_handle,snapchat_handle,instagram_handle,identity,identity_consent_at,health_preference,health_consent_at)
+        SELECT ?1,?2,?3,?4,?5,?6,?6,?7,?8,?9,?10,?11,?12,?13,?14 WHERE NOT EXISTS
           (SELECT 1 FROM members WHERE lower(pseudo) = lower(?2) AND id <> ?1)
-        ON CONFLICT(id) DO UPDATE SET pseudo=excluded.pseudo, city=excluded.city, bio=excluded.bio
+        ON CONFLICT(id) DO UPDATE SET pseudo=excluded.pseudo, city=excluded.city,
+          bio=excluded.bio, show_age=excluded.show_age,
+          x_handle=excluded.x_handle, snapchat_handle=excluded.snapchat_handle,
+          instagram_handle=excluded.instagram_handle,
+          identity=excluded.identity, identity_consent_at=excluded.identity_consent_at,
+          health_preference=excluded.health_preference, health_consent_at=excluded.health_consent_at
       `,
         viewerId,
         pseudo,
@@ -192,6 +247,14 @@ export async function handlePulse(
         city,
         bio,
         now,
+        showAge,
+        xHandle,
+        snapchatHandle,
+        instagramHandle,
+        identity.value,
+        identity.consentAt,
+        health.value,
+        health.consentAt,
       ).run();
       if (!updated.meta.changes) fail(409, "Ce pseudo est déjà pris.");
       return json({ ok: true });
@@ -209,6 +272,30 @@ export async function handlePulse(
     }
     if (ageOf(String(account.birthdate)) < 18)
       fail(403, "PulseGay est réservé aux adultes.");
+
+    if (!data && url.searchParams.has("member")) {
+      const id = url.searchParams.get("member")!;
+      const target = await query(
+        `SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.last_seen_at,
+          EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo
+         FROM members m WHERE m.id=?2 AND m.id<>?1 AND m.consent_at IS NOT NULL
+           AND ${noBlock("m.id")}`,
+        viewerId,
+        id,
+      ).first();
+      if (!target || ageOf(String(target.birthdate)) < 18)
+        fail(404, "Membre introuvable.");
+      return json({
+        member: {
+          ...memberView(target),
+          xHandle: String(target.x_handle),
+          snapchatHandle: String(target.snapchat_handle),
+          instagramHandle: String(target.instagram_handle),
+          identity: target.identity_consent_at ? String(target.identity ?? "") : "",
+          healthPreference: target.health_consent_at ? String(target.health_preference ?? "") : "",
+        },
+      });
+    }
 
     if (!data && url.searchParams.has("chat")) {
       const id = url.searchParams.get("chat")!;
@@ -347,7 +434,7 @@ export async function handlePulse(
         ),
         list(
           `
-          SELECT m.id,m.pseudo,m.bio,m.city,m.birthdate,m.joined_at,m.last_seen_at,
+          SELECT m.id,m.pseudo,m.bio,m.city,m.birthdate,m.show_age,m.joined_at,m.last_seen_at,
             EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo,
             EXISTS(SELECT 1 FROM likes l WHERE l.author_id=?1 AND l.target_id=m.id) AS liked
           FROM members m
@@ -358,7 +445,7 @@ export async function handlePulse(
           String(account.city),
         ),
         list(
-          `SELECT m.id,m.pseudo,m.city,m.birthdate,m.last_seen_at,
+          `SELECT m.id,m.pseudo,m.city,m.birthdate,m.show_age,m.last_seen_at,
              EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo,
              last.body AS last_message,last.created_at AS last_message_at
            FROM members m
@@ -384,7 +471,18 @@ export async function handlePulse(
         ),
       ]);
       return json({
-        account: memberView(account),
+        account: {
+          ...memberView(account),
+          age: ageOf(String(account.birthdate)),
+          showAge: Number(account.show_age) !== 0,
+          xHandle: String(account.x_handle),
+          snapchatHandle: String(account.snapchat_handle),
+          instagramHandle: String(account.instagram_handle),
+          identity: String(account.identity ?? ""),
+          identityConsent: Boolean(account.identity_consent_at),
+          healthPreference: String(account.health_preference ?? ""),
+          healthConsent: Boolean(account.health_consent_at),
+        },
         chills: chills.map(({ address, ...chill }) =>
           address === null ? chill : { ...chill, address },
         ),
@@ -394,7 +492,7 @@ export async function handlePulse(
           id: row.id,
           pseudo: row.pseudo,
           city: row.city,
-          age: ageOf(String(row.birthdate)),
+          age: Number(row.show_age) === 0 ? null : ageOf(String(row.birthdate)),
           photo: row.has_photo ? `/api/portrait?id=${encodeURIComponent(String(row.id))}` : null,
           online: typeof row.last_seen_at === "string" && Date.now() - Date.parse(row.last_seen_at) < 15 * 60_000,
           last_message: row.last_message,

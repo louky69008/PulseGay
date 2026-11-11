@@ -18,12 +18,20 @@ export default function Confidentialite() {
         La connexion à cet aperçu passe par Sites. PulseGay associe ton profil à
         l’identifiant transmis par Sites. La date de naissance déclarée sert à
         vérifier que tu as au moins 18 ans. Les autres membres majeurs voient
-        ton pseudo, ton âge, ta ville et ta bio.
+        ton pseudo, ta ville, ta bio et ton âge si tu choisis de l’afficher.
       </p>
       <p>
         Le fait de rejoindre cette communauté peut révéler des informations
         sensibles. Tu choisis de créer ton profil en donnant ton consentement
         exprès, que tu peux retirer en supprimant ton profil.
+      </p>
+      <p>
+        Les pseudos de réseaux sociaux que tu renseignes sont visibles par les
+        membres majeurs inscrits qui ouvrent ta fiche. Pour les rubriques « Je suis… »
+        et « Prévention et santé sexuelle », PulseGay enregistre et affiche le choix
+        uniquement avec ton consentement explicite. Choisis « Je le garde pour moi »
+        et enregistre pour retirer l’information. Ton adresse e-mail est visible
+        dans tes réglages personnels.
       </p>
 
       <h2>Chills et discussions</h2>

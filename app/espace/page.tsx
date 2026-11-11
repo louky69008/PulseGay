@@ -17,10 +17,8 @@ export default async function Espace({
   searchParams: Promise<{ onglet?: string | string[] }>;
 }) {
   const { onglet } = await searchParams;
-  const discovery = onglet === "decouvrir";
-  const user = await requireChatGPTUser(
-    discovery ? "/espace?onglet=decouvrir" : "/espace",
-  );
+  const initialTab = onglet === "decouvrir" ? "members" : onglet === "profil" ? "profile" : undefined;
+  const user = await requireChatGPTUser(initialTab ? `/espace?onglet=${onglet}` : "/espace");
   const preview = isSiteDesigner(user.email, env.PULSEGAY_OWNER_EMAIL);
   return (
     <>
@@ -29,7 +27,11 @@ export default async function Espace({
           <a href="/administration">Modération</a>
         </div>
       )}
-      <Pulse initialTab={discovery ? "members" : undefined} previewFixture={preview ? previewData : undefined} />
+      <Pulse
+        initialTab={initialTab}
+        previewFixture={preview ? previewData : undefined}
+        accountEmail={preview ? "demo@example.test" : user.email}
+      />
     </>
   );
 }

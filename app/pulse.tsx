@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Home, Search, Heart, MessageSquare, UserRound } from "lucide-react";
 import { Discovery, type DiscoveryMember } from "./discovery";
+import { HEALTH_OPTIONS, IDENTITY_OPTIONS } from "../lib/profile-options";
 import "./matches.css";
 
 type Account = {
@@ -18,6 +19,14 @@ type Account = {
   bio: string | null;
   city: string | null;
   age: number;
+  showAge?: boolean;
+  xHandle?: string;
+  snapchatHandle?: string;
+  instagramHandle?: string;
+  identity?: string;
+  identityConsent?: boolean;
+  healthPreference?: string;
+  healthConsent?: boolean;
   photo?: string | null;
 };
 type Chill = {
@@ -53,7 +62,7 @@ type Match = {
   photo: string | null;
   photoOffset?: string;
   city: string | null;
-  age: number;
+  age: number | null;
   online: boolean;
   last_message: string | null;
   last_message_at: string | null;
@@ -82,6 +91,21 @@ type Message = {
 };
 type ApiResponse = Partial<Data> & { error?: string; messages?: Message[] };
 type ClosedMatchMessage = { id: string; pseudo: string; created_at: string };
+type ProfileDraft = {
+  pseudo: string;
+  bio: string;
+  city: string;
+  birthdate: string;
+  consent: boolean;
+  showAge: boolean;
+  xHandle: string;
+  snapchatHandle: string;
+  instagramHandle: string;
+  identity: string;
+  identityConsent: boolean;
+  healthPreference: string;
+  healthConsent: boolean;
+};
 type Tab =
   | "discover"
   | "create"
@@ -117,7 +141,7 @@ const empty: Data = {
 };
 const categories = [
   { value: "sortie", label: "Sortie" },
-  { value: "soiree", label: "Soirée" },
+  { value: "soiree", label: "Soirée en appartement" },
   { value: "rassemblement", label: "Rassemblement" },
 ];
 const categoryLabel = (value: string) =>
@@ -167,9 +191,11 @@ function ageAllowed(birthdate: string) {
 export default function PulseApp({
   initialTab = "discover",
   previewFixture,
+  accountEmail,
 }: {
-  initialTab?: "members" | "discover";
+  initialTab?: "members" | "discover" | "profile";
   previewFixture?: Data;
+  accountEmail: string;
 }) {
   const preview = Boolean(previewFixture);
   const dateLabel = (value: string) => formatDate(value, preview ? "Europe/Paris" : undefined);
@@ -199,12 +225,20 @@ export default function PulseApp({
   const [messages, setMessages] = useState<Message[]>([]);
   const [chatBody, setChatBody] = useState("");
   const [chatRevision, setChatRevision] = useState(0);
-  const [profile, setProfile] = useState({
+  const [profile, setProfile] = useState<ProfileDraft>({
     pseudo: previewFixture?.account?.pseudo ?? "",
     bio: previewFixture?.account?.bio ?? "",
     city: previewFixture?.account?.city ?? "",
     birthdate: "",
     consent: false,
+    showAge: previewFixture?.account?.showAge ?? true,
+    xHandle: previewFixture?.account?.xHandle ?? "",
+    snapchatHandle: previewFixture?.account?.snapchatHandle ?? "",
+    instagramHandle: previewFixture?.account?.instagramHandle ?? "",
+    identity: previewFixture?.account?.identity ?? "",
+    identityConsent: previewFixture?.account?.identityConsent ?? false,
+    healthPreference: previewFixture?.account?.healthPreference ?? "",
+    healthConsent: previewFixture?.account?.healthConsent ?? false,
   });
   const [create, setCreate] = useState({
     title: "",
@@ -245,6 +279,14 @@ export default function PulseApp({
           pseudo: account.pseudo ?? "",
           bio: account.bio ?? "",
           city: account.city ?? "",
+          showAge: account.showAge ?? true,
+          xHandle: account.xHandle ?? "",
+          snapchatHandle: account.snapchatHandle ?? "",
+          instagramHandle: account.instagramHandle ?? "",
+          identity: account.identity ?? "",
+          identityConsent: account.identityConsent ?? false,
+          healthPreference: account.healthPreference ?? "",
+          healthConsent: account.healthConsent ?? false,
         }));
         setCreate((c) => ({ ...c, city: c.city || account.city || "" }));
       }
@@ -470,7 +512,7 @@ export default function PulseApp({
       "Profil enregistré.",
     );
     if (ok) {
-      setTab(data.account ? "discover" : initialTab);
+      if (!data.account) setTab(initialTab);
       window.scrollTo({ top: 0, behavior: "instant" });
     }
   };
@@ -1157,6 +1199,17 @@ export default function PulseApp({
                 ownId={data.account.id}
                 ownCity={data.account.city}
                 busy={busy}
+                preview={preview}
+                apartmentChills={data.chills
+                  .filter((chill) => chill.category === "soiree" && !chill.cancelled_at && Date.parse(chill.starts_at) > dataUpdatedAt)
+                  .slice(0, 3)
+                  .map((chill) => ({ id: chill.id, title: chill.title, city: chill.city, date: dateLabel(chill.starts_at) }))}
+                onApartmentChills={(title) => {
+                  setCategory("soiree");
+                  setQuery(title ?? "");
+                  setTab("discover");
+                  window.scrollTo({ top: 0, behavior: "instant" });
+                }}
                 notifications={data.notifications.length}
                 onNotifications={() => setTab("notifications")}
                 onLike={(member) =>
@@ -1188,7 +1241,7 @@ export default function PulseApp({
                       {data.matches.map((match) => (
                         <div className="match-like-row" key={match.id}>
                           <MemberAvatar person={match} />
-                          <div><strong>{match.pseudo}, {match.age}</strong><small>{match.city || "Ville non indiquée"}</small></div>
+                          <div><strong>{match.pseudo}{match.age != null ? `, ${match.age}` : ""}</strong><small>{match.city || "Ville non indiquée"}</small></div>
                           <button className="simple-button" type="button" onClick={() => openMatch(match.id)}>Discuter</button>
                         </div>
                       ))}
@@ -1199,7 +1252,7 @@ export default function PulseApp({
                     {outboundLikes.map((m) => (
                       <div className="match-like-row" key={m.id}>
                         <MemberAvatar person={m} />
-                        <div><strong>{m.pseudo}, {m.age}</strong><small>{m.city || "Ville non indiquée"}</small></div>
+                        <div><strong>{m.pseudo}{m.age != null ? `, ${m.age}` : ""}</strong><small>{m.city || "Ville non indiquée"}</small></div>
                         <button className="simple-button" type="button" disabled={busy} onClick={() => void act({ action: "like", id: m.id, liked: false }, "Like retiré.")}>Retirer</button>
                       </div>
                     ))}
@@ -1211,8 +1264,8 @@ export default function PulseApp({
               <section className="app-panel">
                 <h2>Mon profil</h2>
                 <p>
-                  Ces informations sont visibles par les autres membres. Ta date
-                  de naissance n’est pas affichée.
+                  Choisis les informations à afficher sur ta fiche. Ta date de
+                  naissance sert à vérifier ta majorité.
                 </p>
                 <div className="portrait-control">
                   {data.account.photo ? (
@@ -1270,9 +1323,10 @@ export default function PulseApp({
                       }
                     />
                   </label>
-                  <label className="field">
-                    Ville
+                  <div className="field">
+                    <label htmlFor="profile-city">Ville</label>
                     <input
+                      id="profile-city"
                       required
                       maxLength={60}
                       value={profile.city}
@@ -1280,17 +1334,87 @@ export default function PulseApp({
                         setProfile({ ...profile, city: e.target.value })
                       }
                     />
-                  </label>
+                    <a href="/espace/carte?depuis=profil">Régler ma position sur la carte</a>
+                  </div>
                   <label className="field field-full">
-                    Présentation
+                    Ta présentation (facultatif)
                     <textarea
-                      maxLength={400}
+                      maxLength={500}
                       value={profile.bio}
                       onChange={(e) =>
                         setProfile({ ...profile, bio: e.target.value })
                       }
                     />
+                    <small>{profile.bio.length} / 500</small>
                   </label>
+                  <fieldset className="profile-section field-full">
+                    <legend>Je suis…</legend>
+                    <select
+                      aria-label="Je suis…"
+                      value={profile.identity}
+                      onChange={(event) => setProfile({ ...profile, identity: event.target.value, identityConsent: false })}
+                    >
+                      <option value="">Je le garde pour moi</option>
+                      {IDENTITY_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                    {profile.identity && (
+                      <label className="consent-label">
+                        <input type="checkbox" required checked={profile.identityConsent}
+                          onChange={(event) => setProfile({ ...profile, identityConsent: event.target.checked })} />
+                        <span>J’accepte que PulseGay enregistre et affiche ce choix sur mon profil aux membres majeurs inscrits.</span>
+                      </label>
+                    )}
+                  </fieldset>
+                  <div className="field field-full">
+                    <div>Âge · {data.account.age} ans</div>
+                    <label className="consent-label">
+                      <input
+                        type="checkbox"
+                        checked={profile.showAge}
+                        onChange={(e) =>
+                          setProfile({ ...profile, showAge: e.target.checked })
+                        }
+                      />
+                      <span>Afficher mon âge aux autres membres</span>
+                    </label>
+                  </div>
+                  <fieldset className="profile-section field-full">
+                    <legend>Prévention et santé sexuelle</legend>
+                    <select
+                      aria-label="Prévention et santé sexuelle"
+                      value={profile.healthPreference}
+                      onChange={(event) => setProfile({ ...profile, healthPreference: event.target.value, healthConsent: false })}
+                    >
+                      <option value="">Je le garde pour moi</option>
+                      {HEALTH_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                    {profile.healthPreference && (
+                      <label className="consent-label">
+                        <input type="checkbox" required checked={profile.healthConsent}
+                          onChange={(event) => setProfile({ ...profile, healthConsent: event.target.checked })} />
+                        <span>J’accepte que PulseGay enregistre et affiche ce choix sur mon profil aux membres majeurs inscrits.</span>
+                      </label>
+                    )}
+                  </fieldset>
+                  <fieldset className="profile-section field-full">
+                    <legend>Réseaux sociaux</legend>
+                    <p>Les pseudos renseignés et enregistrés sont visibles par les membres majeurs inscrits qui ouvrent ton profil.</p>
+                    {([
+                      ["xHandle", "X"],
+                      ["snapchatHandle", "Snapchat"],
+                      ["instagramHandle", "Instagram"],
+                    ] as const).map(([key, network]) => (
+                      <label className="field" key={key}>
+                        Pseudo {network} (facultatif)
+                        <input
+                          maxLength={31}
+                          placeholder="@pseudo"
+                          value={profile[key]}
+                          onChange={(event) => setProfile({ ...profile, [key]: event.target.value })}
+                        />
+                      </label>
+                    ))}
+                  </fieldset>
                   <div className="form-actions field-full">
                     <button
                       className="button button-gradient"
@@ -1301,6 +1425,16 @@ export default function PulseApp({
                     </button>
                   </div>
                 </form>
+                <section className="profile-signin" aria-labelledby="profile-signin-title">
+                  <h3 id="profile-signin-title">Compte de connexion</h3>
+                  <label className="field">
+                    Adresse e-mail
+                    <input type="email" value={accountEmail} readOnly />
+                  </label>
+                  <a className="simple-button" href="https://help.openai.com/fr-fr/articles/4936828-resetting-or-changing-your-chatgpt-password" target="_blank" rel="noopener noreferrer">
+                    Gérer le mot de passe de mon compte ChatGPT
+                  </a>
+                </section>
                 <div className="form-actions">
                   {!preview && <a
                     className="simple-button"
@@ -1573,20 +1707,8 @@ function Onboarding({
   onSubmit,
   busy,
 }: {
-  profile: {
-    pseudo: string;
-    bio: string;
-    city: string;
-    birthdate: string;
-    consent: boolean;
-  };
-  setProfile: (p: {
-    pseudo: string;
-    bio: string;
-    city: string;
-    birthdate: string;
-    consent: boolean;
-  }) => void;
+  profile: ProfileDraft;
+  setProfile: (profile: ProfileDraft) => void;
   onSubmit: (event: FormEvent) => void;
   busy: boolean;
 }) {
@@ -1620,7 +1742,7 @@ function Onboarding({
         <label className="field field-full">
           Quelques mots sur toi
           <textarea
-            maxLength={400}
+            maxLength={500}
             value={profile.bio}
             onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
             placeholder="Tes envies de sorties, ce que tu aimes partager…"

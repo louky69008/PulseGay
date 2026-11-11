@@ -1,14 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
+  CalendarDays,
   Heart,
   MapPin,
   Search,
   SlidersHorizontal,
   X,
 } from "lucide-react";
+import { HEALTH_OPTIONS, IDENTITY_OPTIONS } from "../lib/profile-options";
 import "./discovery.css";
 
 export type DiscoveryMember = {
@@ -16,12 +18,17 @@ export type DiscoveryMember = {
   pseudo: string;
   bio: string | null;
   city: string | null;
-  age: number;
+  age: number | null;
   photo?: string | null;
   photoOffset?: string;
   online?: boolean;
   joined_at?: string | null;
   liked?: boolean;
+  xHandle?: string | null;
+  snapchatHandle?: string | null;
+  instagramHandle?: string | null;
+  identity?: string | null;
+  healthPreference?: string | null;
 };
 
 type Filter = "all" | "online" | "nearby" | "new";
@@ -37,6 +44,9 @@ export function Discovery({
   ownId,
   ownCity,
   busy,
+  preview,
+  apartmentChills,
+  onApartmentChills,
   notifications,
   onNotifications,
   onLike,
@@ -47,6 +57,9 @@ export function Discovery({
   ownId: string;
   ownCity: string | null;
   busy: boolean;
+  preview: boolean;
+  apartmentChills: { id: string; title: string; city: string; date: string }[];
+  onApartmentChills: (title?: string) => void;
   notifications: number;
   onNotifications: () => void;
   onLike: (member: DiscoveryMember) => void;
@@ -58,6 +71,10 @@ export function Discovery({
   const [query, setQuery] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [today] = useState(() => Date.now());
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [details, setDetails] = useState<DiscoveryMember | null>(null);
+  const [detailsFailed, setDetailsFailed] = useState(false);
   const real = useMemo(
     () => members.filter((member) => member.id !== ownId),
     [members, ownId],
@@ -93,6 +110,36 @@ export function Discovery({
       );
     return match;
   }, [real, ownCity, filter, query, today]);
+  const selected = real.find((member) => member.id === selectedId);
+  const person = details?.id === selectedId ? details : selected;
+  const identity = IDENTITY_OPTIONS.find(({ value }) => value === person?.identity)?.label;
+  const healthPreference = HEALTH_OPTIONS.find(({ value }) => value === person?.healthPreference)?.label;
+  const socials = [
+    ["X", person?.xHandle],
+    ["Snapchat", person?.snapchatHandle],
+    ["Instagram", person?.instagramHandle],
+  ].filter(([, handle]) => handle);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+    if (preview) return;
+    const controller = new AbortController();
+    void fetch(`/api/pulse?member=${encodeURIComponent(selectedId)}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    }).then(async (response) => {
+      if (!response.ok) throw new Error("Profil indisponible");
+      const data = (await response.json()) as { member: DiscoveryMember };
+      if (!controller.signal.aborted) setDetails(data.member);
+    }).catch(() => {
+      if (!controller.signal.aborted) setDetailsFailed(true);
+    });
+    return () => controller.abort();
+  }, [preview, selectedId]);
+  useEffect(() => {
+    if (selectedId && !selected) dialog.current?.close();
+  }, [selectedId, selected]);
 
   return (
     <section className="discovery" aria-label="Découvrir des membres">
@@ -177,6 +224,24 @@ export function Discovery({
           Voir les exemples
         </a>
       </div>
+      <section className="discovery-after" aria-labelledby="discovery-after-title">
+        <header>
+          <CalendarDays size={20} aria-hidden="true" />
+          <div><h2 id="discovery-after-title">L’after d’After</h2><p>Soirées en appartement</p></div>
+          <button type="button" onClick={() => onApartmentChills()}>Voir les soirées</button>
+        </header>
+        {apartmentChills.length ? (
+          <ul>
+            {apartmentChills.map((chill) => (
+              <li key={chill.id}>
+                <button type="button" onClick={() => onApartmentChills(chill.title)}>
+                  <strong>{chill.title}</strong><span>{chill.city} · {chill.date}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="discovery-after-empty">Aucune soirée à venir pour le moment.</p>}
+      </section>
       {filter === "nearby" && (
         <p className="discovery-context">
           À proximité signifie ici « dans la même ville »
@@ -206,9 +271,15 @@ export function Discovery({
                 </div>
               )}
               <div className="discovery-card-shade" />
+              <button
+                className="discovery-open-profile"
+                type="button"
+                aria-label={`Voir le profil de ${member.pseudo}`}
+                onClick={() => setSelectedId(member.id)}
+              />
               <div className="discovery-card-copy">
                 <strong>
-                  {member.pseudo}, {member.age}{" "}
+                  {member.pseudo}{member.age != null ? `, ${member.age}` : ""}{" "}
                   {member.online && (
                     <span
                       className="discovery-online"
@@ -263,6 +334,61 @@ export function Discovery({
             : "Aucun autre profil inscrit à afficher pour le moment."}
         </p>
       )}
+      <dialog
+        ref={dialog}
+        className="discovery-profile"
+        aria-labelledby="discovery-profile-name"
+        onClose={() => {
+          setSelectedId(null);
+          setDetails(null);
+          setDetailsFailed(false);
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) dialog.current?.close();
+        }}
+      >
+        {person && selected && (
+          <article>
+            <header className="discovery-profile-hero">
+              {person.photo ? (
+                <div className="discovery-card-photo" style={{
+                  backgroundImage: `url(${JSON.stringify(person.photo)})`,
+                  ...(person.photoOffset && { backgroundSize: "200% 300%", backgroundPosition: person.photoOffset }),
+                }} />
+              ) : <div className="discovery-card-photo discovery-photo-empty">{person.pseudo[0]?.toUpperCase()}</div>}
+              <div className="discovery-card-shade" />
+              <button className="discovery-profile-close" type="button" aria-label="Fermer le profil" onClick={() => dialog.current?.close()}><X size={20} /></button>
+              <div className="discovery-profile-title">
+                <h2 id="discovery-profile-name">{person.pseudo}{person.age != null ? `, ${person.age} ans` : ""}</h2>
+                {person.city && <p><MapPin size={15} aria-hidden="true" /> {person.city}</p>}
+              </div>
+            </header>
+            <div className="discovery-profile-info">
+              <h3>À propos</h3>
+              {detailsFailed ? <p role="status">Le profil complet est momentanément indisponible.</p> : (
+                <>
+                  {!preview && !details && <p role="status">Chargement du profil…</p>}
+                  {person.bio && <p>{person.bio}</p>}
+                  {(identity || healthPreference || socials.length > 0) && (
+                    <dl>
+                      {identity && <div><dt>Je suis…</dt><dd>{identity}</dd></div>}
+                      {healthPreference && <div><dt>Prévention et santé sexuelle</dt><dd>{healthPreference}</dd></div>}
+                      {socials.map(([network, handle]) => <div key={network}><dt>{network}</dt><dd>@{handle}</dd></div>)}
+                    </dl>
+                  )}
+                </>
+              )}
+              <div className="discovery-profile-actions">
+                <button type="button" aria-pressed={Boolean(selected.liked)} disabled={busy} onClick={() => onLike(selected)}>
+                  <Heart size={17} /> {selected.liked ? "Aimé" : "J’aime"}
+                </button>
+                <button type="button" onClick={() => { dialog.current?.close(); onReport(selected.id); }}>Signaler</button>
+                <button type="button" disabled={busy} onClick={() => { dialog.current?.close(); onBlock(selected); }}>Bloquer</button>
+              </div>
+            </div>
+          </article>
+        )}
+      </dialog>
     </section>
   );
 }
