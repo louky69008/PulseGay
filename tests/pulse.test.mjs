@@ -390,7 +390,18 @@ test("le destinataire peut signaler un message de match après unlike ou blocage
   await call("a", { action: "send-match", id: "b", body: "Premier message" });
   await call("a", { action: "send-match", id: "b", body: "Deuxième message" });
   const messages = (await call("b", undefined, "?match=a"))[1].messages;
+  const closedQuery = "?match-reports=closed";
+  assert.deepEqual((await call("b", undefined, closedQuery))[1].reportable, []);
   await call("b", { action: "like", id: "a", liked: false });
+  const reportable = (await call("b", undefined, closedQuery))[1].reportable;
+  assert.equal(reportable.length, 2);
+  assert.deepEqual(reportable.map((item) => item.id).sort(), messages.map((item) => item.id).sort());
+  for (const item of reportable) {
+    assert.deepEqual(Object.keys(item).sort(), ["created_at", "id", "pseudo"]);
+    assert.equal(item.pseudo, "Alpha");
+  }
+  assert.deepEqual((await call("a", undefined, closedQuery))[1].reportable, []);
+  assert.deepEqual((await call("c", undefined, closedQuery))[1].reportable, []);
   assert.equal((await call("b", undefined, "?match=a"))[0], 404);
   assert.equal((await call("b", { action: "send-match", id: "a", body: "Réponse" }))[0], 404);
   assert.equal((await call("c", { action: "report", id: messages[0].id, kind: "message", reason: "Spam" }))[0], 404);
@@ -398,6 +409,7 @@ test("le destinataire peut signaler un message de match après unlike ou blocage
   assert.equal((await call("b", { action: "report", id: messages[0].id, kind: "message", reason: "Spam" }))[0], 200);
   await call("b", { action: "block", id: "a" });
   assert.equal((await call("b", undefined, "?match=a"))[0], 404);
+  assert.deepEqual((await call("b", undefined, closedQuery))[1].reportable.map((item) => item.id), [messages[1].id]);
   assert.equal((await call("b", { action: "report", id: messages[1].id, kind: "message", reason: "Spam" }))[0], 200);
 });
 

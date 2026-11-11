@@ -80,6 +80,7 @@ type Message = {
   created_at: string;
 };
 type ApiResponse = Partial<Data> & { error?: string; messages?: Message[] };
+type ClosedMatchMessage = { id: string; pseudo: string; created_at: string };
 type Tab =
   | "discover"
   | "create"
@@ -175,6 +176,8 @@ export default function PulseApp({
     id: string;
   } | null>(null);
   const [reportReason, setReportReason] = useState("");
+  const [closedReports, setClosedReports] = useState<ClosedMatchMessage[] | null>(null);
+  const [loadingClosedReports, setLoadingClosedReports] = useState(false);
   const [selectedChat, setSelectedChat] = useState<string | null>(null);
   const [selectedMatch, setSelectedMatch] = useState<string | null>(null);
   const chatSession = useRef(0);
@@ -490,6 +493,21 @@ export default function PulseApp({
       void load(false);
     }
   };
+  const loadClosedReports = async () => {
+    setLoadingClosedReports(true);
+    setClosedReports(null);
+    setError("");
+    try {
+      const response = await fetch("/api/pulse?match-reports=closed", { cache: "no-store" });
+      if (!response.ok) throw new Error("Chargement impossible");
+      const result = (await response.json()) as { reportable: ClosedMatchMessage[] };
+      setClosedReports(result.reportable);
+    } catch {
+      setError("Impossible de charger les messages à signaler. Réessaie.");
+    } finally {
+      setLoadingClosedReports(false);
+    }
+  };
   const onReport = async (event: FormEvent) => {
     event.preventDefault();
     if (!reportTarget || !reportReason.trim()) return;
@@ -498,6 +516,9 @@ export default function PulseApp({
       "Signalement reçu.",
     );
     if (ok) {
+      if (reportTarget.kind === "message") {
+        setClosedReports((items) => items?.filter((item) => item.id !== reportTarget.id) ?? null);
+      }
       setReportTarget(null);
       setReportReason("");
     }
@@ -1054,6 +1075,21 @@ export default function PulseApp({
                     <span aria-hidden="true">›</span>
                   </button>
                 ))}
+                <div className="conversation-group">
+                  <button type="button" className="button button-outline" disabled={loadingClosedReports} onClick={() => void loadClosedReports()}>
+                    {loadingClosedReports ? "Chargement…" : "Signaler un message d’un match terminé"}
+                  </button>
+                  {closedReports?.length === 0 && <p className="app-empty" role="status">Aucun message à signaler.</p>}
+                  {closedReports?.map((item) => (
+                    <button key={item.id} type="button" className="thread-row" onClick={() => setReportTarget({ kind: "message", id: item.id })}>
+                      <span className="thread-copy">
+                        <strong>Message de {item.pseudo}</strong>
+                        <time dateTime={item.created_at}>{dateLabel(item.created_at)}</time>
+                      </span>
+                      <span>Signaler</span>
+                    </button>
+                  ))}
+                </div>
               </section>
             )}
             {tab === "members" && (

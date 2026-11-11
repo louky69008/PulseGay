@@ -236,6 +236,23 @@ export async function handlePulse(
       return json({ messages: recent.reverse() });
     }
 
+    if (!data && url.searchParams.get("match-reports") === "closed") {
+      const reportable = await list(
+        `SELECT msg.id,msg.created_at,sender.pseudo
+         FROM match_messages msg JOIN members sender ON sender.id=msg.sender_id
+         WHERE msg.recipient_id=?1 AND NOT (
+           EXISTS (SELECT 1 FROM likes l WHERE l.author_id=?1 AND l.target_id=sender.id)
+           AND EXISTS (SELECT 1 FROM likes l WHERE l.author_id=sender.id AND l.target_id=?1)
+           AND ${noBlock("sender.id")}
+         ) AND NOT EXISTS (
+           SELECT 1 FROM reports r WHERE r.author_id=?1 AND r.kind='message' AND r.target_id=msg.id
+         )
+         ORDER BY msg.created_at DESC,msg.id DESC LIMIT 100`,
+        viewerId,
+      );
+      return json({ reportable });
+    }
+
     if (!data && url.searchParams.has("export")) {
       const [chills, applications, messages, matchMessages, blocks, likes, reports, portrait] =
         await Promise.all([
