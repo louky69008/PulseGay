@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Home, Search, Heart, MessageSquare, UserRound } from "lucide-react";
 import { Discovery, type DiscoveryMember } from "./discovery";
+import { previewData } from "./espace/preview-data";
 import "./matches.css";
 
 type Account = {
@@ -51,6 +52,7 @@ type Match = {
   id: string;
   pseudo: string;
   photo: string | null;
+  photoOffset?: string;
   city: string | null;
   age: number;
   online: boolean;
@@ -65,7 +67,7 @@ type Notice = {
   cancelled_at?: string | null;
   decided_at?: string | null;
 };
-type Data = {
+export type Data = {
   account: Account | null;
   chills: Chill[];
   applications: Application[];
@@ -130,13 +132,21 @@ function dateLabel(value: string) {
         timeStyle: "short",
       }).format(date);
 }
-function MemberAvatar({ person }: { person: { pseudo: string; photo?: string | null; online?: boolean } }) {
+function MemberAvatar({ person }: { person: { pseudo: string; photo?: string | null; photoOffset?: string; online?: boolean } }) {
   return (
-    <span className="match-avatar" aria-hidden="true">
-      {person.photo ? (
+    <span
+      className="match-avatar"
+      aria-hidden="true"
+      style={person.photoOffset && person.photo ? {
+        backgroundImage: `url("${person.photo}")`,
+        backgroundSize: "200% 300%",
+        backgroundPosition: person.photoOffset,
+      } : undefined}
+    >
+      {person.photo && !person.photoOffset ? (
         // eslint-disable-next-line @next/next/no-img-element -- User portrait is served from the same origin.
         <img src={person.photo} alt="" />
-      ) : person.pseudo.slice(0, 2).toLocaleUpperCase("fr")}
+      ) : person.photoOffset ? null : person.pseudo.slice(0, 2).toLocaleUpperCase("fr")}
       {person.online && <span className="match-online" />}
     </span>
   );
@@ -156,14 +166,16 @@ function ageAllowed(birthdate: string) {
 
 export default function PulseApp({
   initialTab = "discover",
+  preview = false,
 }: {
   initialTab?: "members" | "discover";
+  preview?: boolean;
 }) {
-  const [data, setData] = useState<Data>(empty);
+  const [data, setData] = useState<Data>(preview ? previewData : empty);
   const loadVersion = useRef(0);
   const [dataUpdatedAt, setDataUpdatedAt] = useState(0);
   const [tab, setTab] = useState<Tab>(initialTab);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!preview);
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState("");
   const [error, setError] = useState("");
@@ -186,9 +198,9 @@ export default function PulseApp({
   const [chatBody, setChatBody] = useState("");
   const [chatRevision, setChatRevision] = useState(0);
   const [profile, setProfile] = useState({
-    pseudo: "",
-    bio: "",
-    city: "",
+    pseudo: preview ? previewData.account!.pseudo : "",
+    bio: preview ? previewData.account!.bio ?? "" : "",
+    city: preview ? previewData.account!.city ?? "" : "",
     birthdate: "",
     consent: false,
   });
@@ -203,6 +215,11 @@ export default function PulseApp({
     address: "",
   });
   const load = useCallback(async (syncForms = true, quiet = false, signal?: AbortSignal) => {
+    if (preview) {
+      setDataUpdatedAt(Date.now());
+      setLoading(false);
+      return;
+    }
     const version = ++loadVersion.current;
     try {
       const response = await fetch("/api/pulse", { cache: "no-store", signal });
@@ -236,12 +253,13 @@ export default function PulseApp({
     } finally {
       if (version === loadVersion.current) setLoading(false);
     }
-  }, []);
+  }, [preview]);
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
   }, [load]);
   useEffect(() => {
+    if (preview) return;
     if (loading || busy || !data.account?.id || selectedChat || selectedMatch ||
         !["members", "likes", "messages"].includes(tab)) return;
     const controller = new AbortController();
@@ -264,8 +282,19 @@ export default function PulseApp({
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [loading, busy, data.account?.id, selectedChat, selectedMatch, tab, load]);
+  }, [loading, busy, data.account?.id, selectedChat, selectedMatch, tab, load, preview]);
   const act = async (payload: Record<string, unknown>, success: string) => {
+    if (preview) {
+      setFlash("Aperçu de démonstration. Cette action n’enregistre aucune donnée.");
+      if (payload.action === "like" && typeof payload.id === "string") {
+        setData((current) => ({
+          ...current,
+          members: current.members.map((member) =>
+            member.id === payload.id ? { ...member, liked: Boolean(payload.liked) } : member),
+        }));
+      }
+      return true;
+    }
     setBusy(true);
     setError("");
     setFlash("");
@@ -348,7 +377,9 @@ export default function PulseApp({
     chatSession.current++;
     setSelectedMatch(null);
     setSelectedChat(id);
-    setMessages([]);
+    setMessages(preview ? [
+      { id: "preview-chill-message", sender_id: "milo", body: "Bonjour, je serais partant pour cette sortie.", created_at: new Date().toISOString() },
+    ] : []);
     setChatBody("");
     setError("");
   };
@@ -357,7 +388,9 @@ export default function PulseApp({
     chatSession.current++;
     setSelectedChat(null);
     setSelectedMatch(id);
-    setMessages([]);
+    setMessages(preview ? [
+      { id: "preview-match-message", sender_id: id, body: "On se retrouve samedi ?", created_at: new Date().toISOString() },
+    ] : []);
     setChatBody("");
     setError("");
   };
@@ -375,6 +408,7 @@ export default function PulseApp({
     }
   }, [data.matches, selectedMatch, closeChat]);
   useEffect(() => {
+    if (preview) return;
     const chatId = selectedMatch ?? selectedChat;
     if (!chatId || !canChat) return;
     const session = chatSession.current;
@@ -418,7 +452,7 @@ export default function PulseApp({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [selectedChat, selectedMatch, canChat, chatRevision, load, closeChat]);
+  }, [selectedChat, selectedMatch, canChat, chatRevision, load, closeChat, preview]);
   const onProfile = async (event: FormEvent) => {
     event.preventDefault();
     if (!data.account && !ageAllowed(profile.birthdate)) {
@@ -479,6 +513,16 @@ export default function PulseApp({
     const body = chatBody.trim();
     const chatId = selectedMatch ?? selectedChat;
     if (!chatId || !body || !canChat) return;
+    if (preview) {
+      setMessages((previous) => [...previous, {
+        id: crypto.randomUUID(),
+        sender_id: previewData.account!.id,
+        body,
+        created_at: new Date().toISOString(),
+      }]);
+      setChatBody("");
+      return;
+    }
     const session = chatSession.current;
     const ok = await act(
       { action: selectedMatch ? "send-match" : "send", id: chatId, body },
@@ -494,6 +538,10 @@ export default function PulseApp({
     }
   };
   const loadClosedReports = async () => {
+    if (preview) {
+      setClosedReports([]);
+      return;
+    }
     setLoadingClosedReports(true);
     setClosedReports(null);
     setError("");
@@ -524,6 +572,7 @@ export default function PulseApp({
     }
   };
   const onDelete = async () => {
+    if (preview) return;
     if (
       !window.confirm(
         "Supprimer définitivement votre compte et vos données PulseGay ?",
@@ -539,6 +588,7 @@ export default function PulseApp({
     if (ok) setTab("profile");
   };
   const onPortrait = async (file: File) => {
+    if (preview) return;
     setBusy(true);
     setError("");
     try {
@@ -590,6 +640,7 @@ export default function PulseApp({
     }
   };
   const removePortrait = async () => {
+    if (preview) return;
     setBusy(true);
     setError("");
     try {
@@ -625,6 +676,7 @@ export default function PulseApp({
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Même retour à l’accueil que le logo. */}
             <a href="/">Le site</a>
             {data.account && <a href="/espace/exemples">Voir les exemples</a>}
+            {preview && <span>Mode concepteur</span>}
             <a href="/signout-with-chatgpt?return_to=%2F" target="_top">
               Déconnexion
             </a>
@@ -665,6 +717,11 @@ export default function PulseApp({
             </div>
           )}
         </div>
+        {preview && (
+          <p className="status-line success" role="status">
+            Aperçu du site avec des profils et des sorties fictifs. Aucune inscription requise.
+          </p>
+        )}
         {error && (
           <p className="status-line error" role="alert">
             {error}
@@ -1165,16 +1222,17 @@ export default function PulseApp({
                     </span>
                   )}
                   <div>
-                    <label className="simple-button" htmlFor="portrait-input">
+                    {!preview && <label className="simple-button" htmlFor="portrait-input">
                       {data.account.photo
                         ? "Changer la photo"
                         : "Ajouter une photo"}
-                    </label>
+                    </label>}
                     <input
                       id="portrait-input"
                       type="file"
                       accept="image/*"
-                      disabled={busy}
+                      disabled={busy || preview}
+                      hidden={preview}
                       onChange={(event) => {
                         const file = event.target.files?.[0];
                         if (file) void onPortrait(file);
@@ -1185,7 +1243,7 @@ export default function PulseApp({
                       Photo carrée affichée sur ton profil. Image préparée en
                       WebP (600 px maximum, 300 Ko).
                     </p>
-                    {data.account.photo && (
+                    {data.account.photo && !preview && (
                       <button
                         className="simple-button"
                         type="button"
@@ -1242,18 +1300,18 @@ export default function PulseApp({
                   </div>
                 </form>
                 <div className="form-actions">
-                  <a
+                  {!preview && <a
                     className="simple-button"
                     href="/api/pulse?export=1"
                     download
                   >
                     Exporter mes données
-                  </a>
+                  </a>}
                   <a className="simple-button" href="/confidentialite">
                     Confidentialité
                   </a>
                 </div>
-                <div className="danger-zone">
+                {!preview && <div className="danger-zone">
                   <h3>Supprimer mon compte</h3>
                   <p>
                     Cette action supprime définitivement les données associées à
@@ -1266,7 +1324,7 @@ export default function PulseApp({
                   >
                     Supprimer mon compte
                   </button>
-                </div>
+                </div>}
               </section>
             )}
           </>

@@ -1,4 +1,6 @@
 import { chatGPTSignInPath, getChatGPTUser } from "./chatgpt-auth";
+import { env } from "cloudflare:workers";
+import { isSiteDesigner } from "./espace/owner";
 
 const formats = [
   {
@@ -25,6 +27,7 @@ const formats = [
 
 export default async function Home() {
   const user = await getChatGPTUser();
+  const designer = isSiteDesigner(user?.email, env.PULSEGAY_OWNER_EMAIL);
   const entry = user ? "/espace" : chatGPTSignInPath("/espace");
   const discoveryPath = "/espace?onglet=decouvrir";
   const discoveryEntry = user
@@ -57,15 +60,15 @@ export default async function Home() {
             href={entry}
             target="_top"
           >
-            Connexion
+            {designer ? "Aperçu du site" : "Connexion"}
           </a>
-          <a
+          {!designer && <a
             className="button button-gradient button-small"
             href={entry}
             target="_top"
           >
             S’inscrire
-          </a>
+          </a>}
         </div>
       </header>
       <section className="hero wrap" aria-labelledby="hero-title">
@@ -104,7 +107,8 @@ export default async function Home() {
               href={entry}
               target="_top"
             >
-              Créer un compte <span aria-hidden="true">→</span>
+              {designer ? "Ouvrir l’aperçu" : "Créer un compte"}{" "}
+              <span aria-hidden="true">→</span>
             </a>
             <a
               className="button button-outline button-large"
@@ -115,7 +119,9 @@ export default async function Home() {
             </a>
           </div>
           <p className="hero-note">
-            Réservé aux adultes de 18 ans et plus. Inscription gratuite.
+            {designer
+              ? "Aperçu réservé au concepteur avec des exemples fictifs."
+              : "Réservé aux adultes de 18 ans et plus. Inscription gratuite."}
           </p>
         </div>
         <div
@@ -241,7 +247,7 @@ export default async function Home() {
             <p>Découvre la communauté et explore les chills disponibles.</p>
           </div>
           <a className="button button-outline" href={entry} target="_top">
-            Rejoindre PulseGay
+            {designer ? "Voir l’aperçu" : "Rejoindre PulseGay"}
           </a>
         </div>
         <div className="price-grid">

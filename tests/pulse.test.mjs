@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handlePulse } from "../lib/pulse.ts";
 import { handlePortrait } from "../lib/portrait.ts";
+import { handleMemberMap } from "../lib/member-map.ts";
 import { reportQueue, removeReportedMessage } from "../lib/moderation.ts";
 
 function fixture() {
@@ -74,6 +75,17 @@ function fixture() {
       db,
       id,
     );
+  };
+  call.map = async (id, payload, origin = "https://pulsegay.test") => {
+    const request = new Request("https://pulsegay.test/api/carte", payload
+      ? {
+          method: "POST",
+          headers: { "content-type": "application/json", origin },
+          body: JSON.stringify(payload),
+        }
+      : {});
+    const response = await handleMemberMap(request, db, id);
+    return [response.status, await response.json(), response.headers];
   };
   call.sql = sql;
   call.db = db;
@@ -411,6 +423,50 @@ test("le destinataire peut signaler un message de match après unlike ou blocage
   assert.equal((await call("b", undefined, "?match=a"))[0], 404);
   assert.deepEqual((await call("b", undefined, closedQuery))[1].reportable.map((item) => item.id), [messages[1].id]);
   assert.equal((await call("b", { action: "report", id: messages[1].id, kind: "message", reason: "Spam" }))[0], 200);
+});
+
+test("la carte exige un membre majeur et des choix de partage explicites", async () => {
+  const call = fixture();
+  assert.equal((await call.map(null))[0], 401);
+  assert.equal((await call.map("inconnu"))[0], 403);
+  assert.equal((await call("a", profile("Alpha")))[0], 200);
+  call.sql.prepare("INSERT INTO members (id,pseudo,birthdate,city,bio,consent_at) VALUES ('minor','Mineur','2015-01-01','Paris','','ok'),('no_consent','Sans consentement','1998-01-01','Paris','',''),('invalid_age','Âge invalide','pas-une-date','Paris','','ok')").run();
+  assert.equal((await call.map("minor"))[0], 403);
+  assert.equal((await call.map("no_consent"))[0], 403);
+  assert.equal((await call.map("invalid_age"))[0], 403);
+  assert.deepEqual((await call.map("a"))[1], { own: null, members: [] });
+  assert.equal((await call.map("a", { mode: "exact", latitude: 48.8566, longitude: 2.3522 }, "https://intrus.test"))[0], 403);
+  assert.equal((await call.map("a", { mode: "exact", latitude: 86, longitude: 2.3522 }))[0], 422);
+  assert.equal((await call.map("a", { mode: "exact", latitude: 48.8566, longitude: Infinity }))[0], 422);
+  assert.equal((await call.map("a", { mode: "exact", latitude: 48.8566, longitude: 2.3522 }))[0], 200);
+  assert.equal((await call.map("a"))[1].own.latitude, 48.8566);
+  assert.equal((await call.map("a"))[1].own.longitude, 2.3522);
+  assert.equal((await call.map("a", { mode: "hidden" }))[0], 200);
+  assert.deepEqual((await call.map("a"))[1], { own: null, members: [] });
+  assert.equal((await call("a", undefined, "?export=1"))[1].location, null);
+});
+
+test("la carte arrondit le partage approximatif et masque les membres bloqués", async () => {
+  const call = fixture();
+  for (const [id, pseudo] of [["a", "Alpha"], ["b", "Bravo"], ["c", "Charlie"]])
+    assert.equal((await call(id, profile(pseudo)))[0], 200);
+  assert.equal((await call.map("a", { mode: "approximate", latitude: 48.8566, longitude: 2.3522 }))[0], 200);
+  const own = (await call.map("a"))[1].own;
+  assert.deepEqual([own.mode, own.latitude, own.longitude], ["approximate", 48.86, 2.36]);
+  assert.deepEqual((await call.map("b"))[1].members.map(({ id, latitude, longitude }) => [id, latitude, longitude]), [["a", 48.86, 2.36]]);
+  assert.deepEqual((await call("a", undefined, "?export=1"))[1].location.latitude, 48.86);
+  await call.map("b", { mode: "exact", latitude: 43.6047, longitude: 1.4442 });
+  const bravo = (await call.map("c"))[1].members.find(({ id }) => id === "b");
+  assert.deepEqual([bravo.mode, bravo.latitude, bravo.longitude], ["exact", 43.6047, 1.4442]);
+  assert.deepEqual((await call.map("c"))[1].members.map(({ id }) => id), ["a", "b"]);
+  await call("b", { action: "block", id: "a" });
+  assert.deepEqual((await call.map("b"))[1].members, []);
+  assert.deepEqual((await call.map("a"))[1].members, []);
+  assert.deepEqual((await call.map("c"))[1].members.map(({ id }) => id), ["a", "b"]);
+  await call.map("a", { mode: "hidden" });
+  assert.deepEqual((await call.map("c"))[1].members.map(({ id }) => id), ["b"]);
+  call.sql.prepare("DELETE FROM members WHERE id='b'").run();
+  assert.deepEqual((await call.map("c"))[1].members, []);
 });
 
 test("les portraits WebP sont privés, bornés, sans métadonnées et supprimés en cascade", async () => {

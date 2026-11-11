@@ -38,6 +38,21 @@ export default function Confidentialite() {
         candidat. Les signalements sont enregistrés pour la modération.
       </p>
 
+      <h2>Carte et géolocalisation</h2>
+      <p>
+        Ta position est masquée par défaut. Si tu choisis de la partager,
+        PulseGay enregistre le dernier point partagé et sa date. En mode
+        approximatif, seul le point arrondi est envoyé et conservé. En mode
+        exact, les membres majeurs inscrits peuvent voir le point fourni par
+        ton appareil. Tu peux masquer ta position depuis la carte à tout moment.
+      </p>
+      <p>
+        Le fond de carte est chargé auprès d’OpenStreetMap. Ton navigateur lui
+        transmet les informations techniques nécessaires au chargement du fond,
+        dont ton adresse IP et la zone générale affichée. Les repères de membres
+        sont ajoutés par PulseGay.
+      </p>
+
       <h2>Exporter ou supprimer tes données</h2>
       <p>
         Depuis ton profil, tu peux télécharger les données que tu as fournies au

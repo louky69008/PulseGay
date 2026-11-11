@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { requireChatGPTUser } from "../chatgpt-auth";
 import Pulse from "../pulse";
 import { isModerator } from "../../lib/moderation";
+import { isSiteDesigner } from "./owner";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -19,6 +20,7 @@ export default async function Espace({
   const user = await requireChatGPTUser(
     discovery ? "/espace?onglet=decouvrir" : "/espace",
   );
+  const preview = isSiteDesigner(user.email, env.PULSEGAY_OWNER_EMAIL);
   return (
     <>
       {isModerator(user.email, env.PULSEGAY_MODERATOR_EMAIL) && (
@@ -26,7 +28,7 @@ export default async function Espace({
           <a href="/administration">Modération</a>
         </div>
       )}
-      <Pulse initialTab={discovery ? "members" : undefined} />
+      <Pulse initialTab={discovery ? "members" : undefined} preview={preview} />
     </>
   );
 }

@@ -18,6 +18,7 @@ export type DiscoveryMember = {
   city: string | null;
   age: number;
   photo?: string | null;
+  photoOffset?: string;
   online?: boolean;
   joined_at?: string | null;
   liked?: boolean;
@@ -169,6 +170,9 @@ export function Discovery({
       <div className="discovery-intro">
         <h1>Découvrir</h1>
         <p>Des personnes incroyables près de chez vous</p>
+        <a className="discovery-example-link" href="/espace/carte">
+          <MapPin size={14} aria-hidden="true" /> Carte
+        </a>
         <a className="discovery-example-link" href="/espace/exemples">
           Voir les exemples
         </a>
@@ -190,6 +194,10 @@ export function Discovery({
                   className="discovery-card-photo"
                   style={{
                     backgroundImage: `url(${JSON.stringify(member.photo).slice(1, -1)})`,
+                    ...(member.photoOffset && {
+                      backgroundSize: "200% 300%",
+                      backgroundPosition: member.photoOffset,
+                    }),
                   }}
                 />
               ) : (

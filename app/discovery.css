@@ -10,6 +10,9 @@
   align-items: center;
   margin-bottom: 9px;
 }
+.discovery-intro .discovery-example-link + .discovery-example-link {
+  margin-left: 8px;
+}
 .discovery-logo {
   position: relative;
   display: inline-flex;

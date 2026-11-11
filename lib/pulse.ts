@@ -254,7 +254,7 @@ export async function handlePulse(
     }
 
     if (!data && url.searchParams.has("export")) {
-      const [chills, applications, messages, matchMessages, blocks, likes, reports, portrait] =
+      const [chills, applications, messages, matchMessages, blocks, likes, reports, portrait, location] =
         await Promise.all([
           list(
             `SELECT c.*, p.address FROM chills c LEFT JOIN meeting_places p ON p.chill_id=c.id WHERE c.owner_id=?`,
@@ -273,6 +273,10 @@ export async function handlePulse(
             "SELECT length(image) AS bytes,updated_at FROM portraits WHERE member_id=?",
             viewerId,
           ).first(),
+          query(
+            "SELECT mode,latitude,longitude,updated_at FROM member_locations WHERE member_id=?",
+            viewerId,
+          ).first(),
         ]);
       return json(
         {
@@ -282,6 +286,14 @@ export async function handlePulse(
                 ...portrait,
                 photo: `/api/portrait?id=${encodeURIComponent(viewerId)}`,
                 content_type: "image/webp",
+              }
+            : null,
+          location: location
+            ? {
+                mode: location.mode,
+                latitude: Number(location.latitude) / 1_000_000,
+                longitude: Number(location.longitude) / 1_000_000,
+                updated_at: location.updated_at,
               }
             : null,
           chills,

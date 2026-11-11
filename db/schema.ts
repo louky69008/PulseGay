@@ -157,6 +157,24 @@ export const portraits = sqliteTable("portraits", {
   updated_at: text().notNull(),
 });
 
+export const memberLocations = sqliteTable(
+  "member_locations",
+  {
+    member_id: text()
+      .primaryKey()
+      .references(() => members.id, { onDelete: "cascade" }),
+    mode: text({ enum: ["approximate", "exact"] }).notNull(),
+    latitude: integer({ mode: "number" }).notNull(),
+    longitude: integer({ mode: "number" }).notNull(),
+    updated_at: text().notNull(),
+  },
+  (t) => [
+    check("member_location_mode", sql`${t.mode} IN ('approximate','exact')`),
+    check("member_location_latitude", sql`${t.latitude} BETWEEN -85000000 AND 85000000`),
+    check("member_location_longitude", sql`${t.longitude} BETWEEN -180000000 AND 180000000`),
+  ],
+);
+
 export const reports = sqliteTable(
   "reports",
   {

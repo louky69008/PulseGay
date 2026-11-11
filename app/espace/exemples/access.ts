@@ -1,10 +1,16 @@
 import { env } from "cloudflare:workers";
-import { getChatGPTUser } from "../../chatgpt-auth";
+import { getChatGPTUser, type ChatGPTUser } from "../../chatgpt-auth";
 import { ageOf } from "../../../lib/pulse";
+import { isSiteDesigner } from "../owner";
 
 export async function exampleAccess(): Promise<200 | 401 | 403 | 503> {
   const user = await getChatGPTUser();
   if (!user) return 401;
+  if (isSiteDesigner(user.email, env.PULSEGAY_OWNER_EMAIL)) return 200;
+  return memberAccess(user);
+}
+
+export async function memberAccess(user: ChatGPTUser): Promise<200 | 403 | 503> {
   if (!env.DB) return 503;
 
   const profile = await env.DB.prepare(

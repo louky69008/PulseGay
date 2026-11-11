@@ -29,6 +29,13 @@
       "when": 1794386311427,
       "tag": "0003_watery_tyrannus",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1794388292465,
+      "tag": "0004_spicy_colossus",
+      "breakpoints": true
     }
   ]
 }
