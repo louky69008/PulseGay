@@ -137,8 +137,8 @@
 }
 .discovery-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
 .discovery-card {
   position: relative;
@@ -152,6 +152,7 @@
 .discovery-card-photo {
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   background-size: cover;
   background-position: center;
 }
@@ -166,6 +167,7 @@
 .discovery-card-shade {
   position: absolute;
   inset: 35% 0 0;
+  border-radius: 0 0 10px 10px;
   background: linear-gradient(transparent 20%, #100d1ca8 85%, #090810ce);
   pointer-events: none;
 }
@@ -194,6 +196,13 @@
   margin-top: 4px;
   font-size: 11px;
   white-space: nowrap;
+}
+.discovery-card-copy small svg {
+  flex: none;
+}
+.discovery-card-copy small span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .discovery-online {
   display: inline-block;
@@ -227,12 +236,12 @@
   opacity: 0.65;
 }
 .discovery-card-menu {
-  position: absolute;
-  top: 8px;
-  right: 8px;
   color: white;
 }
 .discovery-card-menu summary {
+  position: absolute;
+  top: 8px;
+  right: 8px;
   display: grid;
   place-items: center;
   background: #240e4b77;
@@ -248,19 +257,25 @@
 .discovery-card-menu summary::-webkit-details-marker {
   display: none;
 }
-.discovery-card-menu[open] {
+.discovery-card:has(.discovery-card-menu[open]) {
+  overflow: visible;
   z-index: 2;
 }
 .discovery-card-menu > div {
   position: absolute;
-  top: 29px;
-  right: 0;
+  top: 37px;
+  right: 8px;
   width: 170px;
   background: white;
   box-shadow: 0 4px 18px #10061f40;
   border-radius: 9px;
   padding: 8px;
   color: #231145;
+}
+.discovery-card:nth-child(4n + 1) .discovery-card-menu > div,
+.discovery-card:nth-child(4n + 2) .discovery-card-menu > div {
+  right: auto;
+  left: 8px;
 }
 .discovery-card-menu p {
   font-size: 11px;
@@ -278,12 +293,46 @@
   text-align: left;
   font-size: 11px;
 }
+@media (max-width: 749px) {
+  .discovery-photo-empty {
+    font-size: clamp(24px, 7vw, 48px);
+  }
+  .discovery-card-copy {
+    inset: auto 4px 5px;
+  }
+  .discovery-card-copy strong {
+    font-size: clamp(10px, 2.8vw, 14px);
+  }
+  .discovery-card-copy small {
+    margin-top: 2px;
+    font-size: clamp(9px, 2.5vw, 11px);
+  }
+  .discovery-card-copy small svg {
+    width: 9px;
+  }
+  .discovery-heart {
+    inset: 4px auto auto 4px;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+  }
+  .discovery-heart svg {
+    width: 14px;
+    height: 14px;
+  }
+  .discovery-card-menu summary {
+    top: 4px;
+    right: 4px;
+  }
+  .discovery-card-menu > div {
+    top: 33px;
+  }
+}
 @media (min-width: 750px) {
   .discovery {
     padding: 25px 0 110px;
   }
   .discovery-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 16px;
   }
   .discovery-card {

@@ -217,7 +217,8 @@ export function Discovery({
                   )}
                 </strong>
                 <small>
-                  <MapPin size={12} /> {member.city || "Ville non indiquée"}
+                  <MapPin size={12} aria-hidden="true" />
+                  <span>{member.city || "Ville non indiquée"}</span>
                 </small>
               </div>
               <button
