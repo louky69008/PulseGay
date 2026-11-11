@@ -8,6 +8,8 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { Home, Search, Heart, MessageSquare, UserRound } from "lucide-react";
+import { Discovery, type DiscoveryMember } from "./discovery";
 
 type Account = {
   id: string;
@@ -15,6 +17,7 @@ type Account = {
   bio: string | null;
   city: string | null;
   age: number;
+  photo?: string | null;
 };
 type Chill = {
   id: string;
@@ -42,13 +45,7 @@ type Application = {
   note: string | null;
   status: string;
 };
-type Member = {
-  id: string;
-  pseudo: string;
-  bio: string | null;
-  city: string | null;
-  age: number;
-};
+type Member = DiscoveryMember;
 type Notice = {
   id?: string;
   chill_id?: string;
@@ -77,14 +74,25 @@ type Tab =
   | "requests"
   | "messages"
   | "members"
-  | "profile";
+  | "profile"
+  | "likes"
+  | "notifications";
 const tabs: [Tab, string][] = [
-  ["discover", "Chills"],
+  ["discover", "Accueil"],
   ["requests", "Mes chills"],
   ["messages", "Messages"],
-  ["members", "Membres"],
+  ["members", "Découvrir"],
+  ["likes", "Likes"],
   ["profile", "Profil"],
+  ["notifications", "Notifications"],
 ];
+const mobileTabs = [
+  ["discover", "Accueil", Home],
+  ["members", "Découvrir", Search],
+  ["likes", "Likes", Heart],
+  ["messages", "Messages", MessageSquare],
+  ["profile", "Profil", UserRound],
+] as const;
 const empty: Data = {
   account: null,
   chills: [],
@@ -121,11 +129,15 @@ function ageAllowed(birthdate: string) {
   return age >= 18;
 }
 
-export default function PulseApp() {
+export default function PulseApp({
+  initialTab = "discover",
+}: {
+  initialTab?: "members" | "discover";
+}) {
   const [data, setData] = useState<Data>(empty);
   const loadVersion = useRef(0);
   const [dataUpdatedAt, setDataUpdatedAt] = useState(0);
-  const [tab, setTab] = useState<Tab>("discover");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState("");
@@ -329,7 +341,10 @@ export default function PulseApp() {
       { action: "profile", ...profile },
       "Profil enregistré.",
     );
-    if (ok) setTab("discover");
+    if (ok) {
+      setTab(data.account ? "discover" : initialTab);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
   };
   const onCreate = async (event: FormEvent) => {
     event.preventDefault();
@@ -407,8 +422,80 @@ export default function PulseApp() {
     );
     if (ok) setTab("profile");
   };
+  const onPortrait = async (file: File) => {
+    setBusy(true);
+    setError("");
+    try {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 600 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas
+        .getContext("2d")
+        ?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      let portrait: Blob | null = null;
+      for (const quality of [0.78, 0.65, 0.5, 0.35]) {
+        portrait = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, "image/webp", quality),
+        );
+        if (portrait && portrait.size <= 300_000) break;
+      }
+      if (
+        !portrait ||
+        portrait.type !== "image/webp" ||
+        portrait.size > 300_000
+      )
+        throw new Error(
+          "Impossible de préparer une photo WebP de moins de 300 Ko.",
+        );
+      const response = await fetch("/api/portrait", {
+        method: "PUT",
+        headers: { "Content-Type": "image/webp" },
+        body: portrait,
+      });
+      if (!response.ok) {
+        const result = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        throw new Error(
+          result.error || "La photo n’a pas pu être enregistrée.",
+        );
+      }
+      setFlash("Photo de profil enregistrée.");
+      await load(false);
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Impossible de lire cette photo.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  const removePortrait = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/portrait", { method: "DELETE" });
+      if (!response.ok) {
+        const result = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        throw new Error(result.error || "La photo n’a pas pu être supprimée.");
+      }
+      setFlash("Photo supprimée.");
+      await load(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Échec de la suppression.");
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <div className="app-shell">
+    <div
+      className={`app-shell ${tab === "members" && data.account ? "is-discovery" : ""}`}
+    >
       <header className="app-header">
         <div className="app-header-inner">
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Le lien natif évite une erreur React constatée avec Vinext. */}
@@ -845,61 +932,63 @@ export default function PulseApp() {
               </section>
             )}
             {tab === "members" && (
-              <section>
-                <div className="app-panel" style={{ marginBottom: 15 }}>
-                  <h2>La communauté</h2>
-                  <p>
-                    Découvre les membres ayant déclaré avoir au moins 18 ans.
-                  </p>
-                </div>
-                {data.members.filter((m) => m.id !== data.account?.id)
-                  .length ? (
-                  <div className="app-grid">
+              <Discovery
+                members={data.members}
+                ownId={data.account.id}
+                ownCity={data.account.city}
+                busy={busy}
+                notifications={data.notifications.length}
+                onNotifications={() => setTab("notifications")}
+                onLike={(member) =>
+                  void act(
+                    { action: "like", id: member.id, liked: !member.liked },
+                    member.liked ? "Like retiré." : "Profil aimé.",
+                  )
+                }
+                onReport={(id) => setReportTarget({ kind: "member", id })}
+                onBlock={(member) => {
+                  if (window.confirm(`Bloquer ${member.pseudo} ?`))
+                    void act(
+                      { action: "block", id: member.id },
+                      "Membre bloqué.",
+                    );
+                }}
+              />
+            )}
+            {tab === "likes" && (
+              <section className="app-panel">
+                <h2>Likes</h2>
+                <p>Les profils que tu as aimés.</p>
+                {data.members.filter(
+                  (m) => m.id !== data.account?.id && m.liked,
+                ).length ? (
+                  <div className="likes-list">
                     {data.members
-                      .filter((m) => m.id !== data.account?.id)
+                      .filter((m) => m.id !== data.account?.id && m.liked)
                       .map((m) => (
-                        <article className="member-card" key={m.id}>
-                          <div className="avatar" aria-hidden="true">
-                            {m.pseudo?.[0]?.toUpperCase() || "•"}
-                          </div>
-                          <h3>
-                            {m.pseudo}, {m.age}
-                          </h3>
-                          <small>{m.city || "Ville non indiquée"}</small>
-                          <p>
-                            {m.bio ||
-                              "Ce membre n’a pas encore ajouté de présentation."}
-                          </p>
-                          <div className="application-actions">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setReportTarget({ kind: "member", id: m.id })
-                              }
-                            >
-                              Signaler
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => {
-                                if (window.confirm(`Bloquer ${m.pseudo} ?`))
-                                  void act(
-                                    { action: "block", id: m.id },
-                                    "Membre bloqué.",
-                                  );
-                              }}
-                            >
-                              Bloquer
-                            </button>
-                          </div>
-                        </article>
+                        <div className="application-row" key={m.id}>
+                          <strong>
+                            {m.pseudo}, {m.age} ·{" "}
+                            {m.city || "Ville non indiquée"}
+                          </strong>
+                          <button
+                            className="simple-button"
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void act(
+                                { action: "like", id: m.id, liked: false },
+                                "Like retiré.",
+                              )
+                            }
+                          >
+                            Retirer
+                          </button>
+                        </div>
                       ))}
                   </div>
                 ) : (
-                  <p className="app-empty">
-                    Aucun autre profil à découvrir pour le moment.
-                  </p>
+                  <p className="app-empty">Aucun profil aimé pour le moment.</p>
                 )}
               </section>
             )}
@@ -910,6 +999,48 @@ export default function PulseApp() {
                   Ces informations sont visibles par les autres membres. Ta date
                   de naissance n’est pas affichée.
                 </p>
+                <div className="portrait-control">
+                  {data.account.photo ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- User portrait is served from the same origin.
+                    <img src={data.account.photo} alt="Votre photo de profil" />
+                  ) : (
+                    <span className="portrait-placeholder" aria-hidden="true">
+                      {data.account.pseudo?.[0]?.toUpperCase() || "•"}
+                    </span>
+                  )}
+                  <div>
+                    <label className="simple-button" htmlFor="portrait-input">
+                      {data.account.photo
+                        ? "Changer la photo"
+                        : "Ajouter une photo"}
+                    </label>
+                    <input
+                      id="portrait-input"
+                      type="file"
+                      accept="image/*"
+                      disabled={busy}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        if (file) void onPortrait(file);
+                        event.target.value = "";
+                      }}
+                    />
+                    <p>
+                      Photo carrée affichée sur ton profil. Image préparée en
+                      WebP (600 px maximum, 300 Ko).
+                    </p>
+                    {data.account.photo && (
+                      <button
+                        className="simple-button"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void removePortrait()}
+                      >
+                        Supprimer la photo
+                      </button>
+                    )}
+                  </div>
+                </div>
                 <form className="form-grid" onSubmit={onProfile}>
                   <label className="field">
                     Pseudo
@@ -984,9 +1115,12 @@ export default function PulseApp() {
             )}
           </>
         )}
-        {data.account && data.notifications.length > 0 && (
+        {data.account && tab === "notifications" && (
           <section className="app-panel" style={{ marginTop: 18 }}>
             <h2>Notifications</h2>
+            {data.notifications.length === 0 && (
+              <p className="app-empty">Aucune notification pour le moment.</p>
+            )}
             {data.notifications.map((n, i) => (
               <div className="notice-row" key={n.id ?? i}>
                 <p>
@@ -1013,7 +1147,7 @@ export default function PulseApp() {
       </main>
       {data.account && (
         <nav className="app-bottom-nav" aria-label="Navigation mobile">
-          {tabs.map(([key, label]) => (
+          {mobileTabs.map(([key, label, Icon]) => (
             <button
               key={key}
               className={tab === key ? "active" : ""}
@@ -1024,7 +1158,12 @@ export default function PulseApp() {
                 window.scrollTo({ top: 0, behavior: "smooth" });
               }}
             >
-              {label}
+              <Icon
+                size={20}
+                strokeWidth={tab === key ? 2.5 : 1.8}
+                fill={key === "likes" && tab === key ? "currentColor" : "none"}
+              />
+              <span>{label}</span>
             </button>
           ))}
         </nav>

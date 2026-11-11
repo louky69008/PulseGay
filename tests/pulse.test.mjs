@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handlePulse } from "../lib/pulse.ts";
+import { handlePortrait } from "../lib/portrait.ts";
 
 function fixture() {
   const sql = new DatabaseSync(":memory:");
@@ -25,7 +26,21 @@ function fixture() {
       run: async () => ({ meta: { changes: stmt.run(...parameters).changes } }),
     };
   }
-  return async (id, payload, query = "") => {
+  const db = {
+    prepare,
+    batch: async (statements) => {
+      sql.exec("BEGIN");
+      try {
+        const result = await Promise.all(statements.map((s) => s.run()));
+        sql.exec("COMMIT");
+        return result;
+      } catch (error) {
+        sql.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+  const call = async (id, payload, query = "") => {
     const origin = "https://pulsegay.test";
     const request = new Request(
       origin + "/api/pulse" + query,
@@ -37,26 +52,30 @@ function fixture() {
           }
         : {},
     );
-    const response = await handlePulse(
-      request,
-      {
-        prepare,
-        batch: async (statements) => {
-          sql.exec("BEGIN");
-          try {
-            const result = await Promise.all(statements.map((s) => s.run()));
-            sql.exec("COMMIT");
-            return result;
-          } catch (error) {
-            sql.exec("ROLLBACK");
-            throw error;
-          }
-        },
-      },
-      id,
-    );
+    const response = await handlePulse(request, db, id);
     return [response.status, await response.json()];
   };
+  call.portrait = (
+    id,
+    method,
+    bytes,
+    target = id,
+    contentType = "image/webp",
+  ) => {
+    const origin = "https://pulsegay.test";
+    return handlePortrait(
+      new Request(origin + "/api/portrait?id=" + encodeURIComponent(target), {
+        method,
+        headers:
+          method === "GET" ? {} : { origin, "content-type": contentType },
+        body: bytes,
+      }),
+      db,
+      id,
+    );
+  };
+  call.sql = sql;
+  return call;
 }
 
 const profile = (pseudo, birthdate = "1998-03-18") => ({
@@ -66,6 +85,28 @@ const profile = (pseudo, birthdate = "1998-03-18") => ({
   city: "Paris",
   bio: "",
   consent: true,
+});
+
+test("la grille et les portraits exigent un profil PulseGay inscrit", async () => {
+  const call = fixture();
+  assert.equal((await call("membre", profile("Membre existant")))[0], 200);
+  assert.equal((await call(null))[0], 401);
+  assert.equal(
+    (await call.portrait(null, "GET", undefined, "membre")).status,
+    401,
+  );
+  assert.equal(
+    (await call.portrait("nouveau", "GET", undefined, "membre")).status,
+    403,
+  );
+  const [status, beforeProfile] = await call("nouveau");
+  assert.equal(status, 200);
+  assert.equal(beforeProfile.account, null);
+  assert.deepEqual(beforeProfile.members, []);
+  assert.equal((await call("nouveau", profile("Nouveau membre")))[0], 200);
+  const [afterStatus, registered] = await call("nouveau");
+  assert.equal(afterStatus, 200);
+  assert.equal(registered.members[0].pseudo, "Membre existant");
 });
 
 test("les membres non inscrits, mineurs et sans consentement sont bloqués", async () => {
@@ -179,4 +220,205 @@ test("seul un candidat accepté peut lire l’adresse et la capacité est respec
     200,
   );
   assert.equal((await call("out"))[1].chills.length, 0);
+});
+
+function webp(chunks = [["VP8L", Uint8Array.of(0x2f, 0, 0, 0, 0)]]) {
+  const total =
+    12 +
+    chunks.reduce(
+      (size, [, data]) => size + 8 + data.length + (data.length & 1),
+      0,
+    );
+  const bytes = new Uint8Array(total);
+  const view = new DataView(bytes.buffer);
+  const tag = (at, value) => bytes.set(new TextEncoder().encode(value), at);
+  tag(0, "RIFF");
+  view.setUint32(4, total - 8, true);
+  tag(8, "WEBP");
+  let offset = 12;
+  for (const [name, data] of chunks) {
+    tag(offset, name);
+    view.setUint32(offset + 4, data.length, true);
+    bytes.set(data, offset + 8);
+    offset += 8 + data.length + (data.length & 1);
+  }
+  return bytes;
+}
+
+test("la découverte expose seulement la présence approximative et les likes sortants", async () => {
+  const call = fixture();
+  for (const [id, name] of [
+    ["a", "Alpha"],
+    ["b", "Bravo"],
+    ["c", "Charlie"],
+  ])
+    assert.equal((await call(id, profile(name)))[0], 200);
+  const first = (await call("a"))[1];
+  assert.equal(first.account.photo, null);
+  assert.equal(first.members.find((m) => m.id === "b").liked, false);
+  assert.equal(first.members.find((m) => m.id === "b").online, false);
+  assert.match(
+    first.members.find((m) => m.id === "b").joined_at,
+    /^\d{4}-\d\d-\d\dT/,
+  );
+  await call("b");
+  assert.equal(
+    (await call("a"))[1].members.find((m) => m.id === "b").online,
+    true,
+  );
+  assert.equal(
+    (await call("a", { action: "like", id: "b", liked: true }))[0],
+    200,
+  );
+  assert.equal(
+    (await call("a", { action: "like", id: "b", liked: true }))[0],
+    200,
+  );
+  assert.equal(
+    (await call("a"))[1].members.find((m) => m.id === "b").liked,
+    true,
+  );
+  assert.equal(
+    (await call("b"))[1].members.find((m) => m.id === "a").liked,
+    false,
+  );
+  assert.equal(
+    (await call("a", { action: "like", id: "b", liked: false }))[0],
+    200,
+  );
+  assert.equal(
+    (await call("a", { action: "like", id: "b", liked: false }))[0],
+    200,
+  );
+  assert.equal(
+    (await call("a", { action: "like", id: "missing", liked: true }))[0],
+    404,
+  );
+  assert.equal((await call("b", { action: "block", id: "a" }))[0], 200);
+  assert.equal(
+    (await call("a", { action: "like", id: "b", liked: true }))[0],
+    404,
+  );
+  assert.equal(
+    (await call("a"))[1].members.some((m) => m.id === "b"),
+    false,
+  );
+  call.sql
+    .prepare("UPDATE members SET last_seen_at=? WHERE id=?")
+    .run("2000-01-01T00:00:00.000Z", "c");
+  assert.equal(
+    (await call("a"))[1].members.find((m) => m.id === "c").online,
+    false,
+  );
+});
+
+test("les portraits WebP sont privés, bornés, sans métadonnées et supprimés en cascade", async () => {
+  const call = fixture();
+  const valid = webp();
+  assert.equal((await call.portrait(null, "GET", undefined, "a")).status, 401);
+  assert.equal((await call.portrait("a", "PUT", valid)).status, 403);
+  for (const [id, name] of [
+    ["a", "Alpha"],
+    ["b", "Bravo"],
+  ])
+    assert.equal((await call(id, profile(name)))[0], 200);
+  assert.equal(
+    (await call.portrait("a", "PUT", valid, "a", "image/png")).status,
+    415,
+  );
+  assert.equal(
+    (await call.portrait("a", "PUT", new Uint8Array(300_001))).status,
+    413,
+  );
+  const withExif = webp([
+    ["VP8L", Uint8Array.of(0x2f, 0, 0, 0, 0)],
+    ["EXIF", Uint8Array.of(1)],
+  ]);
+  assert.equal((await call.portrait("a", "PUT", withExif)).status, 422);
+  assert.equal((await call.portrait("a", "PUT", valid)).status, 200);
+  assert.equal((await call("a"))[1].account.photo, "/api/portrait?id=a");
+  assert.equal(
+    (await call("b"))[1].members.find((m) => m.id === "a").photo,
+    "/api/portrait?id=a",
+  );
+  const response = await call.portrait("b", "GET", undefined, "a");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), valid);
+  assert.equal(
+    (await call("a", undefined, "?export=1"))[1].portrait.photo,
+    "/api/portrait?id=a",
+  );
+  assert.equal((await call("b", { action: "block", id: "a" }))[0], 200);
+  assert.equal((await call.portrait("b", "GET", undefined, "a")).status, 404);
+  assert.equal((await call.portrait("a", "GET", undefined, "a")).status, 200);
+  assert.equal(
+    (await call("a", { action: "delete", confirm: "SUPPRIMER" }))[0],
+    200,
+  );
+  assert.equal(
+    call.sql.prepare("SELECT COUNT(*) AS count FROM portraits").get().count,
+    0,
+  );
+});
+
+test("les portraits bornent aussi les dimensions décodées des trois variantes WebP", async () => {
+  const call = fixture();
+  await call("a", profile("Alpha"));
+  // Images produites avec sharp et dimensions vérifiées par son décodeur.
+  const samples = [
+    [
+      "UklGRjQAAABXRUJQVlA4ICgAAACQAQCdASoBAAEAAUAmJYgCdLoAA5gA/vmo7+1Niqnnd+hRsol8wAAA",
+      200,
+    ], // VP8 1x1
+    ["UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAdQmkrUqv+BiOh/AAA=", 200], // VP8L 1x1
+    [
+      "UklGRlAAAABXRUJQVlA4WAoAAAAQAAAAAAAAAAAAQUxQSAIAAAAAgFZQOCAoAAAAkAEAnQEqAQABAAFAJiWIAnS6AAOYAP75qO/tTYqp53foUbKJfMAAAA==",
+      200,
+    ], // VP8X 1x1
+    [
+      "UklGRmAAAABXRUJQVlA4IFQAAACwBgCdASoBBAEAPm02mUmkIyKhIIgAgA2JaW7hdUlwAAE9tiLxBUc9sReIKjntiLxBUc9sReIKjntiLxBT0AD+/1SX//FAKRw53/6+AKeJAAAAAAA=",
+      422,
+    ], // VP8 1025x1
+    ["UklGRh4AAABXRUJQVlA4TBEAAAAvAAQAAAdQmkrUqv+BiOh/AAA=", 422], // VP8L 1025x1
+    [
+      "UklGRk4AAABXRUJQVlA4TEEAAAAv58P5AAdQmkrUqv8BAUnS//9kRP8z/vOf//znP//5z3/+85///Oc///nPf/7zn//85z//+c9//vOf//znP/8nAwA=",
+      200,
+    ], // VP8L 1000x1000
+    [
+      "UklGRkwAAABXRUJQVlA4TEAAAAAv6MP5AAdQmkrUqv8BAEX6/58i+p/63//+97///e9///vf//73v//973//+9///ve///3vf//73//+97///c8E",
+      422,
+    ], // VP8L 1001x1000
+    [
+      "UklGRoQAAABXRUJQVlA4WAoAAAAQAAAAAAQAAAAAQUxQSAoAAAABB1DAiAhERP8DVlA4IFQAAACwBgCdASoBBAEAPm02mUmkIyKhIIgAgA2JaW7hdUlwAAE9tiLxBUc9sReIKjntiLxBUc9sReIKjntiLxBT0AD+/1SX//FAKRw53/6+AKeJAAAAAAA=",
+      422,
+    ], // VP8X 1025x1
+  ];
+  for (const [base64, expected] of samples) {
+    const response = await call.portrait(
+      "a",
+      "PUT",
+      Buffer.from(base64, "base64"),
+    );
+    assert.equal(response.status, expected);
+  }
+  const mismatch = Buffer.from(samples[2][0], "base64");
+  mismatch[24] = 1; // VP8X canvas 2x1 while its VP8 frame is 1x1.
+  assert.equal((await call.portrait("a", "PUT", mismatch)).status, 422);
+
+  const original = Buffer.from(samples[2][0], "base64");
+  const withIcc = Buffer.alloc(original.length + 12);
+  original.copy(withIcc, 0, 0, 30);
+  Buffer.from("ICCP").copy(withIcc, 30);
+  withIcc.writeUInt32LE(4, 34);
+  withIcc.set([1, 2, 3, 4], 38);
+  original.copy(withIcc, 42, 30);
+  withIcc.writeUInt32LE(withIcc.length - 8, 4);
+  withIcc[20] = 0x30; // ICC + alpha in VP8X.
+  assert.equal((await call.portrait("a", "PUT", withIcc)).status, 200);
+  const stored = await call.portrait("a", "GET", undefined, "a");
+  assert.deepEqual(
+    new Uint8Array(await stored.arrayBuffer()),
+    new Uint8Array(original),
+  );
 });

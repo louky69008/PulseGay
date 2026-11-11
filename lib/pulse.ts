@@ -68,8 +68,22 @@ function ageOf(birthdate: string) {
 }
 
 function memberView(row: Row) {
-  const { birthdate, ...member } = row;
-  return { ...member, age: ageOf(String(birthdate)) };
+  const { birthdate, has_photo, last_seen_at, liked, ...member } = row;
+  return {
+    ...member,
+    age: ageOf(String(birthdate)),
+    photo: has_photo
+      ? `/api/portrait?id=${encodeURIComponent(String(row.id))}`
+      : null,
+    ...(last_seen_at !== undefined
+      ? {
+          online:
+            typeof last_seen_at === "string" &&
+            Date.now() - Date.parse(last_seen_at) < 15 * 60_000,
+        }
+      : {}),
+    ...(liked !== undefined ? { liked: Boolean(liked) } : {}),
+  };
 }
 
 async function payload(request: Request): Promise<Body> {
@@ -122,7 +136,7 @@ export async function handlePulse(
 
   try {
     const account = await query(
-      "SELECT id, pseudo, city, bio, birthdate FROM members WHERE id = ?",
+      "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.joined_at,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
       viewerId,
     ).first();
     const url = new URL(request.url);
@@ -155,8 +169,8 @@ export async function handlePulse(
         fail(422, "La date de naissance ne peut pas être modifiée ici.");
       const updated = await query(
         `
-        INSERT INTO members (id,pseudo,birthdate,city,bio,consent_at)
-        SELECT ?1,?2,?3,?4,?5,?6 WHERE NOT EXISTS
+        INSERT INTO members (id,pseudo,birthdate,city,bio,consent_at,joined_at)
+        SELECT ?1,?2,?3,?4,?5,?6,?6 WHERE NOT EXISTS
           (SELECT 1 FROM members WHERE lower(pseudo) = lower(?2) AND id <> ?1)
         ON CONFLICT(id) DO UPDATE SET pseudo=excluded.pseudo, city=excluded.city, bio=excluded.bio
       `,
@@ -198,7 +212,7 @@ export async function handlePulse(
     }
 
     if (!data && url.searchParams.has("export")) {
-      const [chills, applications, messages, blocks, reports] =
+      const [chills, applications, messages, blocks, likes, reports, portrait] =
         await Promise.all([
           list(
             `SELECT c.*, p.address FROM chills c LEFT JOIN meeting_places p ON p.chill_id=c.id WHERE c.owner_id=?`,
@@ -207,13 +221,33 @@ export async function handlePulse(
           list("SELECT * FROM applications WHERE applicant_id=?", viewerId),
           list("SELECT * FROM messages WHERE sender_id=?", viewerId),
           list("SELECT target_id FROM blocks WHERE author_id=?", viewerId),
+          list("SELECT target_id FROM likes WHERE author_id=?", viewerId),
           list(
             "SELECT kind,target_id,reason,created_at FROM reports WHERE author_id=?",
             viewerId,
           ),
+          query(
+            "SELECT length(image) AS bytes,updated_at FROM portraits WHERE member_id=?",
+            viewerId,
+          ).first(),
         ]);
       return json(
-        { profile: account, chills, applications, messages, blocks, reports },
+        {
+          profile: { ...account, has_photo: undefined },
+          portrait: portrait
+            ? {
+                ...portrait,
+                photo: `/api/portrait?id=${encodeURIComponent(viewerId)}`,
+                content_type: "image/webp",
+              }
+            : null,
+          chills,
+          applications,
+          messages,
+          blocks,
+          likes,
+          reports,
+        },
         200,
         {
           "Content-Disposition":
@@ -223,6 +257,12 @@ export async function handlePulse(
     }
 
     if (!data) {
+      await query(
+        "UPDATE members SET last_seen_at=?2 WHERE id=?1 AND (last_seen_at IS NULL OR last_seen_at<?3)",
+        viewerId,
+        now,
+        new Date(Date.now() - 5 * 60_000).toISOString(),
+      ).run();
       const [chills, applications, members, notifications] = await Promise.all([
         list(
           `
@@ -251,7 +291,10 @@ export async function handlePulse(
         ),
         list(
           `
-          SELECT m.id,m.pseudo,m.bio,m.city,m.birthdate FROM members m
+          SELECT m.id,m.pseudo,m.bio,m.city,m.birthdate,m.joined_at,m.last_seen_at,
+            EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo,
+            EXISTS(SELECT 1 FROM likes l WHERE l.author_id=?1 AND l.target_id=m.id) AS liked
+          FROM members m
           WHERE m.id<>?1 AND ${noBlock("m.id")}
           ORDER BY CASE WHEN m.city=?2 COLLATE NOCASE THEN 0 ELSE 1 END, m.pseudo LIMIT 100
         `,
@@ -327,6 +370,35 @@ export async function handlePulse(
 
     const id = value(data, "id", "L’identifiant", 256);
     switch (data.action) {
+      case "like": {
+        if (typeof data.liked !== "boolean") fail(422, "Choix invalide.");
+        if (data.liked) {
+          const result = await query(
+            `INSERT INTO likes (author_id,target_id)
+             SELECT ?1,m.id FROM members m WHERE m.id=?2 AND m.id<>?1 AND ${noBlock("m.id")}
+             ON CONFLICT(author_id,target_id) DO NOTHING`,
+            viewerId,
+            id,
+          ).run();
+          if (
+            !result.meta.changes &&
+            !(await query(
+              `SELECT 1 FROM likes l JOIN members m ON m.id=l.target_id
+             WHERE l.author_id=?1 AND l.target_id=?2 AND ${noBlock("m.id")}`,
+              viewerId,
+              id,
+            ).first())
+          )
+            fail(404, "Membre indisponible.");
+        } else {
+          await query(
+            "DELETE FROM likes WHERE author_id=? AND target_id=?",
+            viewerId,
+            id,
+          ).run();
+        }
+        break;
+      }
       case "apply": {
         const note = value(data, "note", "Le message", 500, 2);
         const result = await query(

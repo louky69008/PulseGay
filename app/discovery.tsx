@@ -1,0 +1,256 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  Bell,
+  Heart,
+  MapPin,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
+import "./discovery.css";
+
+export type DiscoveryMember = {
+  id: string;
+  pseudo: string;
+  bio: string | null;
+  city: string | null;
+  age: number;
+  photo?: string | null;
+  online?: boolean;
+  joined_at?: string | null;
+  liked?: boolean;
+};
+
+type Filter = "all" | "online" | "nearby" | "new";
+const filters: { id: Filter; label: string }[] = [
+  { id: "all", label: "Découvrir" },
+  { id: "online", label: "En ligne" },
+  { id: "nearby", label: "À proximité" },
+  { id: "new", label: "Nouveaux" },
+];
+
+export function Discovery({
+  members,
+  ownId,
+  ownCity,
+  busy,
+  notifications,
+  onNotifications,
+  onLike,
+  onReport,
+  onBlock,
+}: {
+  members: DiscoveryMember[];
+  ownId: string;
+  ownCity: string | null;
+  busy: boolean;
+  notifications: number;
+  onNotifications: () => void;
+  onLike: (member: DiscoveryMember) => void;
+  onReport: (id: string) => void;
+  onBlock: (member: DiscoveryMember) => void;
+}) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [today] = useState(() => Date.now());
+  const real = useMemo(
+    () => members.filter((member) => member.id !== ownId),
+    [members, ownId],
+  );
+  const shown = useMemo(() => {
+    const match = real.filter((member) => {
+      if (filter === "online" && !member.online) return false;
+      if (
+        filter === "nearby" &&
+        (!ownCity ||
+          !member.city ||
+          member.city.trim().toLocaleLowerCase("fr") !==
+            ownCity.trim().toLocaleLowerCase("fr"))
+      )
+        return false;
+      if (
+        filter === "new" &&
+        (!member.joined_at ||
+          !Number.isFinite(Date.parse(member.joined_at)) ||
+          today - Date.parse(member.joined_at) > 30 * 86400000)
+      )
+        return false;
+      return (
+        !query.trim() ||
+        `${member.pseudo} ${member.city ?? ""} ${member.bio ?? ""}`
+          .toLocaleLowerCase("fr")
+          .includes(query.trim().toLocaleLowerCase("fr"))
+      );
+    });
+    if (filter === "new")
+      match.sort(
+        (a, b) => Date.parse(b.joined_at ?? "") - Date.parse(a.joined_at ?? ""),
+      );
+    return match;
+  }, [real, ownCity, filter, query, today]);
+
+  return (
+    <section className="discovery" aria-label="Découvrir des membres">
+      <div className="discovery-toolbar">
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Native link avoids a Vinext navigation issue observed in this app. */}
+        <a className="discovery-logo" href="/" aria-label="PulseGay, accueil">
+          <Heart size={31} fill="currentColor" strokeWidth={1} />
+          <span aria-hidden="true">✦</span>
+        </a>
+        <div className="discovery-icons">
+          <button
+            type="button"
+            aria-label={
+              searchOpen ? "Fermer la recherche" : "Rechercher des membres"
+            }
+            onClick={() => setSearchOpen((v) => !v)}
+          >
+            {searchOpen ? <X /> : <Search />}
+          </button>
+          <button
+            type="button"
+            aria-label={`Notifications${notifications ? `, ${notifications}` : ""}`}
+            onClick={onNotifications}
+          >
+            <Bell />
+            {notifications > 0 && <i aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
+            aria-label="Afficher les filtres"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((v) => !v)}
+          >
+            <SlidersHorizontal />
+          </button>
+        </div>
+      </div>
+      {searchOpen && (
+        <div className="discovery-search">
+          <Search size={18} />
+          <input
+            autoFocus
+            type="search"
+            aria-label="Rechercher par pseudo ou ville"
+            placeholder="Pseudo ou ville…"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+      )}
+      <nav className="discovery-filters" aria-label="Filtres des membres">
+        {filters.map((item) => (
+          <button
+            type="button"
+            key={item.id}
+            className={filter === item.id ? "active" : ""}
+            aria-pressed={filter === item.id}
+            onClick={() => setFilter(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+      {filtersOpen && (
+        <div className="discovery-filter-info">
+          {filter === "nearby"
+            ? "À proximité affiche les membres de ta ville."
+            : filter === "new"
+              ? "Nouveaux affiche les profils créés ces 30 derniers jours."
+              : filter === "online"
+                ? "En ligne indique une activité au cours des 15 dernières minutes."
+                : "Choisis un filtre ou recherche un pseudo et une ville."}
+        </div>
+      )}
+      <div className="discovery-intro">
+        <h1>Découvrir</h1>
+        <p>Des personnes incroyables près de chez vous</p>
+      </div>
+      {filter === "nearby" && (
+        <p className="discovery-context">
+          À proximité signifie ici « dans la même ville »
+          {ownCity
+            ? ` (${ownCity})`
+            : ". Ajoute ta ville dans ton profil pour utiliser ce filtre."}
+        </p>
+      )}
+      {shown.length ? (
+        <div className="discovery-grid">
+          {shown.map((member) => (
+            <article className="discovery-card" key={member.id}>
+              {member.photo ? (
+                <div
+                  className="discovery-card-photo"
+                  style={{
+                    backgroundImage: `url(${JSON.stringify(member.photo).slice(1, -1)})`,
+                  }}
+                />
+              ) : (
+                <div className="discovery-card-photo discovery-photo-empty">
+                  <span>{member.pseudo?.[0]?.toUpperCase() || "•"}</span>
+                </div>
+              )}
+              <div className="discovery-card-shade" />
+              <div className="discovery-card-copy">
+                <strong>
+                  {member.pseudo}, {member.age}{" "}
+                  {member.online && (
+                    <span
+                      className="discovery-online"
+                      title="Actif récemment"
+                    />
+                  )}
+                </strong>
+                <small>
+                  <MapPin size={12} /> {member.city || "Ville non indiquée"}
+                </small>
+              </div>
+              <button
+                className={`discovery-heart ${member.liked ? "liked" : ""}`}
+                type="button"
+                aria-label={
+                  member.liked
+                    ? `Retirer ${member.pseudo} des favoris`
+                    : `Aimer ${member.pseudo}`
+                }
+                aria-pressed={Boolean(member.liked)}
+                disabled={busy}
+                onClick={() => onLike(member)}
+              >
+                <Heart size={20} fill="currentColor" />
+              </button>
+              <details className="discovery-card-menu">
+                <summary aria-label={`Actions pour ${member.pseudo}`}>
+                  •••
+                </summary>
+                <div>
+                  {member.bio && <p>{member.bio}</p>}
+                  <button type="button" onClick={() => onReport(member.id)}>
+                    Signaler
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onBlock(member)}
+                  >
+                    Bloquer
+                  </button>
+                </div>
+              </details>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <p className="app-empty">
+          {real.length
+            ? "Aucun profil ne correspond à ce filtre pour le moment."
+            : "Aucun autre profil inscrit à afficher pour le moment."}
+        </p>
+      )}
+    </section>
+  );
+}

@@ -9,8 +9,16 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function Espace() {
-  const user = await requireChatGPTUser("/espace");
+export default async function Espace({
+  searchParams,
+}: {
+  searchParams: Promise<{ onglet?: string | string[] }>;
+}) {
+  const { onglet } = await searchParams;
+  const discovery = onglet === "decouvrir";
+  const user = await requireChatGPTUser(
+    discovery ? "/espace?onglet=decouvrir" : "/espace",
+  );
   return (
     <>
       {isModerator(user.email, env.PULSEGAY_MODERATOR_EMAIL) && (
@@ -18,7 +26,7 @@ export default async function Espace() {
           <a href="/administration">Modération</a>
         </div>
       )}
-      <Pulse />
+      <Pulse initialTab={discovery ? "members" : undefined} />
     </>
   );
 }

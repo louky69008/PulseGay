@@ -1,4 +1,4 @@
-import { getChatGPTUser } from "./chatgpt-auth";
+import { chatGPTSignInPath, getChatGPTUser } from "./chatgpt-auth";
 
 const formats = [
   {
@@ -25,7 +25,11 @@ const formats = [
 
 export default async function Home() {
   const user = await getChatGPTUser();
-  const entry = user ? "/espace" : "/signin-with-chatgpt?return_to=%2Fespace";
+  const entry = user ? "/espace" : chatGPTSignInPath("/espace");
+  const discoveryPath = "/espace?onglet=decouvrir";
+  const discoveryEntry = user
+    ? discoveryPath
+    : chatGPTSignInPath(discoveryPath);
   return (
     <main className="site-shell" id="accueil">
       <header className="site-header wrap">
@@ -40,7 +44,9 @@ export default async function Home() {
           <a className="active" href="#accueil">
             Accueil
           </a>
-          <a href="#decouvrir">Découvrir</a>
+          <a href={discoveryEntry} target="_top">
+            Découvrir
+          </a>
           <a href="#chills">Chills</a>
           <a href="#communaute">Communauté</a>
           <a href="#premium">Premium</a>
@@ -100,7 +106,11 @@ export default async function Home() {
             >
               Créer un compte <span aria-hidden="true">→</span>
             </a>
-            <a className="button button-outline button-large" href="#decouvrir">
+            <a
+              className="button button-outline button-large"
+              href={discoveryEntry}
+              target="_top"
+            >
               Découvrir l’app
             </a>
           </div>
@@ -377,7 +387,9 @@ export default async function Home() {
           </a>
           <p>Des moments vrais, à vivre ensemble.</p>
           <div>
-            <a href="#decouvrir">Découvrir</a>
+            <a href={discoveryEntry} target="_top">
+              Découvrir
+            </a>
             <a href="#premium">Offres</a>
             <a href="#installer">Installer</a>
             <a href="/confidentialite">Confidentialité</a>

@@ -1,4 +1,5 @@
 import {
+  blob,
   check,
   index,
   integer,
@@ -18,6 +19,8 @@ export const members = sqliteTable(
     city: text().notNull(),
     bio: text().notNull(),
     consent_at: text().notNull(),
+    joined_at: text(),
+    last_seen_at: text(),
   },
   (t) => [uniqueIndex("member_pseudo").on(sql`lower(${t.pseudo})`)],
 );
@@ -110,6 +113,30 @@ export const blocks = sqliteTable(
     index("blocks_target").on(t.target_id),
   ],
 );
+
+export const likes = sqliteTable(
+  "likes",
+  {
+    author_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    target_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.author_id, t.target_id] }),
+    index("likes_target").on(t.target_id),
+  ],
+);
+
+export const portraits = sqliteTable("portraits", {
+  member_id: text()
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  image: blob({ mode: "buffer" }).notNull(),
+  updated_at: text().notNull(),
+});
 
 export const reports = sqliteTable(
   "reports",
