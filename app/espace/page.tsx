@@ -3,6 +3,7 @@ import { requireChatGPTUser } from "../chatgpt-auth";
 import Pulse from "../pulse";
 import { isModerator } from "../../lib/moderation";
 import { isSiteDesigner } from "./owner";
+import { previewData } from "./preview-data";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -28,7 +29,7 @@ export default async function Espace({
           <a href="/administration">Modération</a>
         </div>
       )}
-      <Pulse initialTab={discovery ? "members" : undefined} preview={preview} />
+      <Pulse initialTab={discovery ? "members" : undefined} previewFixture={preview ? previewData : undefined} />
     </>
   );
 }

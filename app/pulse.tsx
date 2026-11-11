@@ -10,7 +10,6 @@ import {
 } from "react";
 import { Home, Search, Heart, MessageSquare, UserRound } from "lucide-react";
 import { Discovery, type DiscoveryMember } from "./discovery";
-import { previewData } from "./espace/preview-data";
 import "./matches.css";
 
 type Account = {
@@ -123,13 +122,14 @@ const categories = [
 ];
 const categoryLabel = (value: string) =>
   categories.find((c) => c.value === value)?.label ?? value;
-function dateLabel(value: string) {
+function formatDate(value: string, timeZone?: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? value
     : new Intl.DateTimeFormat("fr-FR", {
         dateStyle: "medium",
         timeStyle: "short",
+        timeZone,
       }).format(date);
 }
 function MemberAvatar({ person }: { person: { pseudo: string; photo?: string | null; photoOffset?: string; online?: boolean } }) {
@@ -166,12 +166,14 @@ function ageAllowed(birthdate: string) {
 
 export default function PulseApp({
   initialTab = "discover",
-  preview = false,
+  previewFixture,
 }: {
   initialTab?: "members" | "discover";
-  preview?: boolean;
+  previewFixture?: Data;
 }) {
-  const [data, setData] = useState<Data>(preview ? previewData : empty);
+  const preview = Boolean(previewFixture);
+  const dateLabel = (value: string) => formatDate(value, preview ? "Europe/Paris" : undefined);
+  const [data, setData] = useState<Data>(previewFixture ?? empty);
   const loadVersion = useRef(0);
   const [dataUpdatedAt, setDataUpdatedAt] = useState(0);
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -198,9 +200,9 @@ export default function PulseApp({
   const [chatBody, setChatBody] = useState("");
   const [chatRevision, setChatRevision] = useState(0);
   const [profile, setProfile] = useState({
-    pseudo: preview ? previewData.account!.pseudo : "",
-    bio: preview ? previewData.account!.bio ?? "" : "",
-    city: preview ? previewData.account!.city ?? "" : "",
+    pseudo: previewFixture?.account?.pseudo ?? "",
+    bio: previewFixture?.account?.bio ?? "",
+    city: previewFixture?.account?.city ?? "",
     birthdate: "",
     consent: false,
   });
@@ -516,7 +518,7 @@ export default function PulseApp({
     if (preview) {
       setMessages((previous) => [...previous, {
         id: crypto.randomUUID(),
-        sender_id: previewData.account!.id,
+        sender_id: previewFixture!.account!.id,
         body,
         created_at: new Date().toISOString(),
       }]);
