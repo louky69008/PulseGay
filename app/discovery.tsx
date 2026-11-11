@@ -169,6 +169,9 @@ export function Discovery({
       <div className="discovery-intro">
         <h1>Découvrir</h1>
         <p>Des personnes incroyables près de chez vous</p>
+        <a className="discovery-example-link" href="/espace/exemples">
+          Voir les exemples
+        </a>
       </div>
       {filter === "nearby" && (
         <p className="discovery-context">

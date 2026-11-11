@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
-import { isModerator } from "../../../lib/moderation";
+import { isModerator, removeReportedMessage } from "../../../lib/moderation";
 
 export const dynamic = "force-dynamic";
 
@@ -37,13 +37,7 @@ export async function POST(request: Request) {
       .bind(id)
       .first<{ kind: string; target_id: string }>();
     if (report?.kind === "message") {
-      await env.DB.batch([
-        env.DB.prepare(
-          `DELETE FROM messages WHERE id=? AND EXISTS
-          (SELECT 1 FROM reports WHERE id=? AND resolved_at IS NULL)`,
-        ).bind(report.target_id, id),
-        resolve,
-      ]);
+      await removeReportedMessage(env.DB, id, report.target_id, now);
     } else if (report?.kind === "chill") {
       await env.DB.batch([
         env.DB.prepare(

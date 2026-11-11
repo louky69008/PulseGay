@@ -98,6 +98,25 @@ export const messages = sqliteTable(
   (t) => [index("chat_chronological").on(t.application_id, t.created_at)],
 );
 
+export const matchMessages = sqliteTable(
+  "match_messages",
+  {
+    id: text().primaryKey(),
+    sender_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    recipient_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    body: text().notNull(),
+    created_at: text().notNull(),
+  },
+  (t) => [
+    index("match_messages_sender").on(t.sender_id, t.recipient_id, t.created_at),
+    index("match_messages_recipient").on(t.recipient_id, t.sender_id, t.created_at),
+  ],
+);
+
 export const blocks = sqliteTable(
   "blocks",
   {

@@ -294,3 +294,10 @@
     gap: 10px;
   }
 }
+.discovery-example-link {
+  display: inline-block;
+  margin-top: 6px;
+  color: #7026ae;
+  font-size: 0.85rem;
+  font-weight: 650;
+}

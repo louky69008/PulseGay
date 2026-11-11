@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handlePulse } from "../lib/pulse.ts";
 import { handlePortrait } from "../lib/portrait.ts";
+import { reportQueue, removeReportedMessage } from "../lib/moderation.ts";
 
 function fixture() {
   const sql = new DatabaseSync(":memory:");
@@ -75,6 +76,7 @@ function fixture() {
     );
   };
   call.sql = sql;
+  call.db = db;
   return call;
 }
 
@@ -310,6 +312,93 @@ test("la découverte expose seulement la présence approximative et les likes so
     (await call("a"))[1].members.find((m) => m.id === "c").online,
     false,
   );
+});
+
+test("les likes réciproques ouvrent seuls une discussion privée et son export", async () => {
+  const call = fixture();
+  for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"], ["c", "Charlie"]])
+    assert.equal((await call(id, profile(name)))[0], 200);
+  assert.deepEqual((await call("a"))[1].matches, []);
+  assert.equal((await call("a", { action: "like", id: "b", liked: true }))[0], 200);
+  assert.deepEqual((await call("a"))[1].matches, []);
+  assert.equal((await call("a", undefined, "?match=b"))[0], 404);
+  assert.equal((await call("a", { action: "send-match", id: "b", body: "Salut" }))[0], 404);
+  assert.equal((await call("b", { action: "like", id: "a", liked: true }))[0], 200);
+  const match = (await call("a"))[1].matches[0];
+  assert.equal(match.id, "b");
+  assert.equal(match.pseudo, "Bravo");
+  assert.equal(match.last_message, null);
+  assert.equal((await call("a", { action: "send-match", id: "b", body: "Salut" }))[0], 200);
+  const sent = (await call("b", undefined, "?match=a"))[1].messages;
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].sender_id, "a");
+  assert.equal(sent[0].body, "Salut");
+  assert.equal((await call("c", undefined, "?match=a"))[0], 404);
+  assert.equal((await call("c", { action: "send-match", id: "a", body: "Intrus" }))[0], 404);
+  assert.equal((await call("a", undefined, "?match=a"))[0], 404);
+  assert.equal((await call("a"))[1].matches[0].last_message, "Salut");
+  const exported = (await call("a", undefined, "?export=1"))[1];
+  assert.equal(exported.match_messages.length, 1);
+  assert.equal(exported.match_messages[0].body, "Salut");
+  assert.equal((await call("b", undefined, "?export=1"))[1].match_messages.length, 0);
+});
+
+test("retirer un like ou bloquer masque immédiatement l’historique conservé", async () => {
+  const call = fixture();
+  for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"]])
+    await call(id, profile(name));
+  await call("a", { action: "like", id: "b", liked: true });
+  await call("b", { action: "like", id: "a", liked: true });
+  await call("a", { action: "send-match", id: "b", body: "Message privé" });
+  await call("b", { action: "like", id: "a", liked: false });
+  assert.deepEqual((await call("a"))[1].matches, []);
+  assert.equal((await call("a", undefined, "?match=b"))[0], 404);
+  assert.equal((await call("a", { action: "send-match", id: "b", body: "Non" }))[0], 404);
+  await call("b", { action: "like", id: "a", liked: true });
+  assert.equal((await call("b", undefined, "?match=a"))[1].messages.length, 1);
+  await call("b", { action: "block", id: "a" });
+  assert.deepEqual((await call("a"))[1].matches, []);
+  assert.equal((await call("a", undefined, "?match=b"))[0], 404);
+  assert.equal((await call("b", { action: "send-match", id: "a", body: "Non" }))[0], 404);
+});
+
+test("un message de match ne peut être signalé que par un participant autorisé", async () => {
+  const call = fixture();
+  for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"], ["c", "Charlie"]])
+    await call(id, profile(name));
+  await call("a", { action: "like", id: "b", liked: true });
+  await call("b", { action: "like", id: "a", liked: true });
+  await call("a", { action: "send-match", id: "b", body: "À signaler" });
+  const id = (await call("a", undefined, "?match=b"))[1].messages[0].id;
+  assert.equal((await call("c", { action: "report", id, kind: "message", reason: "Spam" }))[0], 404);
+  assert.equal((await call("b", { action: "report", id, kind: "message", reason: "Spam" }))[0], 200);
+  const queued = (await reportQueue(call.db)).results;
+  assert.equal(queued[0].subject, "À signaler");
+  await removeReportedMessage(call.db, queued[0].id, id, new Date().toISOString());
+  assert.equal((await call("b", undefined, "?match=a"))[1].messages.length, 0);
+  assert.ok((await reportQueue(call.db)).results[0].resolved_at);
+  await call("b", { action: "like", id: "a", liked: false });
+  assert.equal((await call("a", { action: "report", id, kind: "message", reason: "Spam" }))[0], 404);
+});
+
+test("le destinataire peut signaler un message de match après unlike ou blocage", async () => {
+  const call = fixture();
+  for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"], ["c", "Charlie"]])
+    await call(id, profile(name));
+  await call("a", { action: "like", id: "b", liked: true });
+  await call("b", { action: "like", id: "a", liked: true });
+  await call("a", { action: "send-match", id: "b", body: "Premier message" });
+  await call("a", { action: "send-match", id: "b", body: "Deuxième message" });
+  const messages = (await call("b", undefined, "?match=a"))[1].messages;
+  await call("b", { action: "like", id: "a", liked: false });
+  assert.equal((await call("b", undefined, "?match=a"))[0], 404);
+  assert.equal((await call("b", { action: "send-match", id: "a", body: "Réponse" }))[0], 404);
+  assert.equal((await call("c", { action: "report", id: messages[0].id, kind: "message", reason: "Spam" }))[0], 404);
+  assert.equal((await call("a", { action: "report", id: messages[0].id, kind: "message", reason: "Spam" }))[0], 404);
+  assert.equal((await call("b", { action: "report", id: messages[0].id, kind: "message", reason: "Spam" }))[0], 200);
+  await call("b", { action: "block", id: "a" });
+  assert.equal((await call("b", undefined, "?match=a"))[0], 404);
+  assert.equal((await call("b", { action: "report", id: messages[1].id, kind: "message", reason: "Spam" }))[0], 200);
 });
 
 test("les portraits WebP sont privés, bornés, sans métadonnées et supprimés en cascade", async () => {

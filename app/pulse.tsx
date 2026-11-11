@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Home, Search, Heart, MessageSquare, UserRound } from "lucide-react";
 import { Discovery, type DiscoveryMember } from "./discovery";
+import "./matches.css";
 
 type Account = {
   id: string;
@@ -46,6 +47,16 @@ type Application = {
   status: string;
 };
 type Member = DiscoveryMember;
+type Match = {
+  id: string;
+  pseudo: string;
+  photo: string | null;
+  city: string | null;
+  age: number;
+  online: boolean;
+  last_message: string | null;
+  last_message_at: string | null;
+};
 type Notice = {
   id?: string;
   chill_id?: string;
@@ -59,6 +70,7 @@ type Data = {
   chills: Chill[];
   applications: Application[];
   members: Member[];
+  matches: Match[];
   notifications: Notice[];
 };
 type Message = {
@@ -99,6 +111,7 @@ const empty: Data = {
   applications: [],
   members: [],
   notifications: [],
+  matches: [],
 };
 const categories = [
   { value: "sortie", label: "Sortie" },
@@ -115,6 +128,17 @@ function dateLabel(value: string) {
         dateStyle: "medium",
         timeStyle: "short",
       }).format(date);
+}
+function MemberAvatar({ person }: { person: { pseudo: string; photo?: string | null; online?: boolean } }) {
+  return (
+    <span className="match-avatar" aria-hidden="true">
+      {person.photo ? (
+        // eslint-disable-next-line @next/next/no-img-element -- User portrait is served from the same origin.
+        <img src={person.photo} alt="" />
+      ) : person.pseudo.slice(0, 2).toLocaleUpperCase("fr")}
+      {person.online && <span className="match-online" />}
+    </span>
+  );
 }
 function ageAllowed(birthdate: string) {
   const d = new Date(`${birthdate}T12:00:00`);
@@ -152,6 +176,9 @@ export default function PulseApp({
   } | null>(null);
   const [reportReason, setReportReason] = useState("");
   const [selectedChat, setSelectedChat] = useState<string | null>(null);
+  const [selectedMatch, setSelectedMatch] = useState<string | null>(null);
+  const chatSession = useRef(0);
+  const [likesView, setLikesView] = useState<"matches" | "outbound">("matches");
   const [messages, setMessages] = useState<Message[]>([]);
   const [chatBody, setChatBody] = useState("");
   const [chatRevision, setChatRevision] = useState(0);
@@ -172,12 +199,12 @@ export default function PulseApp({
     capacity: "6",
     address: "",
   });
-  const load = useCallback(async (syncForms = true) => {
+  const load = useCallback(async (syncForms = true, quiet = false, signal?: AbortSignal) => {
     const version = ++loadVersion.current;
     try {
-      const response = await fetch("/api/pulse", { cache: "no-store" });
+      const response = await fetch("/api/pulse", { cache: "no-store", signal });
       const json = (await response.json()) as ApiResponse;
-      if (version !== loadVersion.current) return;
+      if (signal?.aborted || version !== loadVersion.current) return;
       if (!response.ok)
         throw new Error(json.error || "Impossible de charger votre espace.");
       setData({
@@ -185,6 +212,7 @@ export default function PulseApp({
         chills: json.chills ?? [],
         applications: json.applications ?? [],
         members: json.members ?? [],
+        matches: json.matches ?? [],
         notifications: json.notifications ?? [],
       });
       setDataUpdatedAt(Date.now());
@@ -198,9 +226,9 @@ export default function PulseApp({
         }));
         setCreate((c) => ({ ...c, city: c.city || account.city || "" }));
       }
-      setError("");
+      if (!quiet) setError("");
     } catch (e) {
-      if (version === loadVersion.current)
+      if (!quiet && !signal?.aborted && version === loadVersion.current)
         setError(e instanceof Error ? e.message : "Une erreur est survenue.");
     } finally {
       if (version === loadVersion.current) setLoading(false);
@@ -210,6 +238,30 @@ export default function PulseApp({
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
   }, [load]);
+  useEffect(() => {
+    if (loading || busy || !data.account?.id || selectedChat || selectedMatch ||
+        !["members", "likes", "messages"].includes(tab)) return;
+    const controller = new AbortController();
+    let inFlight = false;
+    const refresh = () => {
+      if (document.visibilityState !== "visible" || inFlight) return;
+      inFlight = true;
+      void load(false, true, controller.signal).finally(() => { inFlight = false; });
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    refresh();
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [loading, busy, data.account?.id, selectedChat, selectedMatch, tab, load]);
   const act = async (payload: Record<string, unknown>, success: string) => {
     setBusy(true);
     setError("");
@@ -270,6 +322,11 @@ export default function PulseApp({
         cancelled: Boolean(chill.cancelled_at),
       })),
   ].filter((thread) => !thread.cancelled);
+  const matchIds = new Set(data.matches.map((match) => match.id));
+  const outboundLikes = data.members.filter(
+    (member) => member.id !== data.account?.id && member.liked && !matchIds.has(member.id),
+  );
+  const activeMatch = data.matches.find((match) => match.id === selectedMatch);
   const selectedApplication = data.applications.find(
     (a) => a.id === selectedChat,
   );
@@ -280,30 +337,62 @@ export default function PulseApp({
   );
   const selectedStatus = selectedApplication?.status ?? selected?.status;
   const canChat =
-    !selected?.cancelled_at &&
-    (selectedStatus === "pending" || selectedStatus === "accepted");
+    selectedMatch !== null
+      ? Boolean(activeMatch)
+      : !selected?.cancelled_at &&
+        (selectedStatus === "pending" || selectedStatus === "accepted");
   const openChat = (id: string) => {
+    chatSession.current++;
+    setSelectedMatch(null);
     setSelectedChat(id);
     setMessages([]);
     setChatBody("");
     setError("");
   };
+  const openMatch = (id: string) => {
+    if (!data.matches.some((match) => match.id === id)) return;
+    chatSession.current++;
+    setSelectedChat(null);
+    setSelectedMatch(id);
+    setMessages([]);
+    setChatBody("");
+    setError("");
+  };
+  const closeChat = useCallback(() => {
+    chatSession.current++;
+    setSelectedChat(null);
+    setSelectedMatch(null);
+    setMessages([]);
+    setChatBody("");
+  }, []);
   useEffect(() => {
-    if (!selectedChat || !canChat) return;
+    if (selectedMatch && !data.matches.some((match) => match.id === selectedMatch)) {
+      const timer = window.setTimeout(closeChat, 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [data.matches, selectedMatch, closeChat]);
+  useEffect(() => {
+    const chatId = selectedMatch ?? selectedChat;
+    if (!chatId || !canChat) return;
+    const session = chatSession.current;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const refresh = async () => {
       try {
         if (document.visibilityState === "visible") {
           const response = await fetch(
-            `/api/pulse?chat=${encodeURIComponent(selectedChat)}`,
+            `/api/pulse?${selectedMatch ? "match" : "chat"}=${encodeURIComponent(chatId)}`,
             { cache: "no-store", signal: controller.signal },
           );
           const result = (await response.json()) as ApiResponse;
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted || session !== chatSession.current) return;
           if (!response.ok) {
             setMessages([]);
             setError(result.error || "Chat indisponible.");
+            if (selectedMatch) {
+              closeChat();
+              void load(false);
+            }
             return;
           }
           const next = result.messages ?? [];
@@ -315,10 +404,10 @@ export default function PulseApp({
           );
         }
       } catch {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted && session === chatSession.current)
           setError("Connexion au chat interrompue.");
       } finally {
-        if (!controller.signal.aborted) timer = setTimeout(refresh, 4000);
+        if (!controller.signal.aborted && session === chatSession.current) timer = setTimeout(refresh, 4000);
       }
     };
     void refresh();
@@ -326,7 +415,7 @@ export default function PulseApp({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [selectedChat, canChat, chatRevision]);
+  }, [selectedChat, selectedMatch, canChat, chatRevision, load, closeChat]);
   const onProfile = async (event: FormEvent) => {
     event.preventDefault();
     if (!data.account && !ageAllowed(profile.birthdate)) {
@@ -385,14 +474,20 @@ export default function PulseApp({
   const onSend = async (event: FormEvent) => {
     event.preventDefault();
     const body = chatBody.trim();
-    if (!selectedChat || !body || !canChat) return;
+    const chatId = selectedMatch ?? selectedChat;
+    if (!chatId || !body || !canChat) return;
+    const session = chatSession.current;
     const ok = await act(
-      { action: "send", id: selectedChat, body },
+      { action: selectedMatch ? "send-match" : "send", id: chatId, body },
       "Message envoyé.",
     );
+    if (session !== chatSession.current) return;
     if (ok) {
       setChatBody("");
       setChatRevision((revision) => revision + 1);
+    } else if (selectedMatch) {
+      closeChat();
+      void load(false);
     }
   };
   const onReport = async (event: FormEvent) => {
@@ -508,6 +603,7 @@ export default function PulseApp({
           <div className="app-header-actions">
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Même retour à l’accueil que le logo. */}
             <a href="/">Le site</a>
+            {data.account && <a href="/espace/exemples">Voir les exemples</a>}
             <a href="/signout-with-chatgpt?return_to=%2F" target="_top">
               Déconnexion
             </a>
@@ -906,12 +1002,41 @@ export default function PulseApp({
             {tab === "messages" && (
               <section className="app-panel">
                 <h2>Messages</h2>
-                {threads.length === 0 && (
+                {data.matches.length > 0 && (
+                  <div className="match-strip" aria-label="Tes matches">
+                    <h3>Matches</h3>
+                    <div className="match-strip-list">
+                      {data.matches.map((match) => (
+                        <button key={match.id} className="match-strip-person" type="button" onClick={() => openMatch(match.id)} aria-label={`Discuter avec ${match.pseudo}`}>
+                          <MemberAvatar person={match} />
+                          <span>{match.pseudo}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {threads.length === 0 && data.matches.length === 0 && (
                   <p className="app-empty">
-                    Tes discussions apparaissent ici quand tu envoies ou reçois
-                    une candidature.
+                    Tes discussions apparaissent ici après un match ou une candidature à un chill.
                   </p>
                 )}
+                {data.matches.length > 0 && (
+                  <div className="conversation-group">
+                    <h3>Discussions privées</h3>
+                    {data.matches.map((match) => (
+                      <button className="thread-row match-thread" type="button" key={match.id} onClick={() => openMatch(match.id)}>
+                        <MemberAvatar person={match} />
+                        <span className="thread-copy">
+                          <strong>{match.pseudo}</strong>
+                          <small>{match.last_message ?? "Fais le premier pas et dis bonjour 👋"}</small>
+                        </span>
+                        {match.last_message_at && <time className="thread-time" dateTime={match.last_message_at}>{dateLabel(match.last_message_at)}</time>}
+                        <span aria-hidden="true">›</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {threads.length > 0 && <h3 className="conversation-heading">Discussions de chill</h3>}
                 {threads.map((thread) => (
                   <button
                     className="thread-row"
@@ -958,38 +1083,33 @@ export default function PulseApp({
             {tab === "likes" && (
               <section className="app-panel">
                 <h2>Likes</h2>
-                <p>Les profils que tu as aimés.</p>
-                {data.members.filter(
-                  (m) => m.id !== data.account?.id && m.liked,
-                ).length ? (
-                  <div className="likes-list">
-                    {data.members
-                      .filter((m) => m.id !== data.account?.id && m.liked)
-                      .map((m) => (
-                        <div className="application-row" key={m.id}>
-                          <strong>
-                            {m.pseudo}, {m.age} ·{" "}
-                            {m.city || "Ville non indiquée"}
-                          </strong>
-                          <button
-                            className="simple-button"
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              void act(
-                                { action: "like", id: m.id, liked: false },
-                                "Like retiré.",
-                              )
-                            }
-                          >
-                            Retirer
-                          </button>
+                <div className="likes-tabs" role="tablist" aria-label="Catégories de likes">
+                  <button type="button" role="tab" aria-selected={likesView === "matches"} className={likesView === "matches" ? "active" : ""} onClick={() => setLikesView("matches")}>Tu as matché</button>
+                  <button type="button" role="tab" aria-selected={likesView === "outbound"} className={likesView === "outbound" ? "active" : ""} onClick={() => setLikesView("outbound")}>Profils aimés</button>
+                </div>
+                {likesView === "matches" ? (
+                  data.matches.length ? (
+                    <div className="likes-list" role="tabpanel">
+                      {data.matches.map((match) => (
+                        <div className="match-like-row" key={match.id}>
+                          <MemberAvatar person={match} />
+                          <div><strong>{match.pseudo}, {match.age}</strong><small>{match.city || "Ville non indiquée"}</small></div>
+                          <button className="simple-button" type="button" onClick={() => openMatch(match.id)}>Discuter</button>
                         </div>
                       ))}
+                    </div>
+                  ) : <p className="app-empty" role="tabpanel">Aucun match pour le moment.</p>
+                ) : outboundLikes.length ? (
+                  <div className="likes-list" role="tabpanel">
+                    {outboundLikes.map((m) => (
+                      <div className="match-like-row" key={m.id}>
+                        <MemberAvatar person={m} />
+                        <div><strong>{m.pseudo}, {m.age}</strong><small>{m.city || "Ville non indiquée"}</small></div>
+                        <button className="simple-button" type="button" disabled={busy} onClick={() => void act({ action: "like", id: m.id, liked: false }, "Like retiré.")}>Retirer</button>
+                      </div>
+                    ))}
                   </div>
-                ) : (
-                  <p className="app-empty">Aucun profil aimé pour le moment.</p>
-                )}
+                ) : <p className="app-empty" role="tabpanel">Aucun profil aimé en attente de match.</p>}
               </section>
             )}
             {tab === "profile" && (
@@ -1219,11 +1339,11 @@ export default function PulseApp({
           </div>
         </div>
       )}
-      {selectedChat && (
+      {(selectedChat || selectedMatch) && (
         <div
           className="modal-backdrop"
           role="presentation"
-          onMouseDown={() => setSelectedChat(null)}
+          onMouseDown={closeChat}
         >
           <div
             className="modal-card"
@@ -1236,12 +1356,12 @@ export default function PulseApp({
               className="modal-close"
               type="button"
               aria-label="Fermer"
-              onClick={() => setSelectedChat(null)}
+              onClick={closeChat}
             >
               ×
             </button>
-            <h2 id="chat-title">Chat du chill</h2>
-            <p>{selected?.title || "Discussion privée"}</p>
+            <h2 id="chat-title">{selectedMatch ? `Discussion avec ${activeMatch?.pseudo ?? "ton match"}` : "Chat du chill"}</h2>
+            <p>{selectedMatch ? "Une conversation privée entre vous deux" : selected?.title || "Discussion privée"}</p>
             {!canChat ? (
               <p className="app-empty">Ce chat n’est pas disponible.</p>
             ) : (
@@ -1286,7 +1406,7 @@ export default function PulseApp({
                     </button>
                   </form>
                 </div>
-                {selectedStatus === "accepted" && (
+                {!selectedMatch && selectedStatus === "accepted" && (
                   <div className="detail-panel">
                     <strong>Adresse réservée aux participants acceptés</strong>
                     {selected?.address ||

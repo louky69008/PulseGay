@@ -51,7 +51,7 @@ function value(data: Body, key: string, label: string, max: number, min = 1) {
   return result;
 }
 
-function ageOf(birthdate: string) {
+export function ageOf(birthdate: string) {
   const parts = new Intl.DateTimeFormat("fr-FR", {
     timeZone: "Europe/Paris",
     year: "numeric",
@@ -134,6 +134,18 @@ export async function handlePulse(
     return thread;
   };
 
+  const match = async (id: string) => {
+    const peer = await query(
+      `SELECT m.id FROM members m WHERE m.id=?2 AND m.id<>?1
+       AND EXISTS (SELECT 1 FROM likes l WHERE l.author_id=?1 AND l.target_id=m.id)
+       AND EXISTS (SELECT 1 FROM likes l WHERE l.author_id=m.id AND l.target_id=?1)
+       AND ${noBlock("m.id")}`,
+      viewerId,
+      id,
+    ).first();
+    if (!peer) fail(404, "Discussion introuvable.");
+  };
+
   try {
     const account = await query(
       "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.joined_at,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
@@ -211,8 +223,21 @@ export async function handlePulse(
       return json({ messages: recent.reverse() });
     }
 
+    if (!data && url.searchParams.has("match")) {
+      const id = url.searchParams.get("match")!;
+      await match(id);
+      const recent = await list(
+        `SELECT id,sender_id,body,created_at FROM match_messages
+         WHERE (sender_id=?1 AND recipient_id=?2) OR (sender_id=?2 AND recipient_id=?1)
+         ORDER BY created_at DESC,id DESC LIMIT 100`,
+        viewerId,
+        id,
+      );
+      return json({ messages: recent.reverse() });
+    }
+
     if (!data && url.searchParams.has("export")) {
-      const [chills, applications, messages, blocks, likes, reports, portrait] =
+      const [chills, applications, messages, matchMessages, blocks, likes, reports, portrait] =
         await Promise.all([
           list(
             `SELECT c.*, p.address FROM chills c LEFT JOIN meeting_places p ON p.chill_id=c.id WHERE c.owner_id=?`,
@@ -220,6 +245,7 @@ export async function handlePulse(
           ),
           list("SELECT * FROM applications WHERE applicant_id=?", viewerId),
           list("SELECT * FROM messages WHERE sender_id=?", viewerId),
+          list("SELECT * FROM match_messages WHERE sender_id=?", viewerId),
           list("SELECT target_id FROM blocks WHERE author_id=?", viewerId),
           list("SELECT target_id FROM likes WHERE author_id=?", viewerId),
           list(
@@ -244,6 +270,7 @@ export async function handlePulse(
           chills,
           applications,
           messages,
+          match_messages: matchMessages,
           blocks,
           likes,
           reports,
@@ -263,7 +290,7 @@ export async function handlePulse(
         now,
         new Date(Date.now() - 5 * 60_000).toISOString(),
       ).run();
-      const [chills, applications, members, notifications] = await Promise.all([
+      const [chills, applications, members, matches, notifications] = await Promise.all([
         list(
           `
           SELECT c.id,c.owner_id,c.title,c.description,c.category,c.city,c.district,c.starts_at,
@@ -302,6 +329,22 @@ export async function handlePulse(
           String(account.city),
         ),
         list(
+          `SELECT m.id,m.pseudo,m.city,m.birthdate,m.last_seen_at,
+             EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo,
+             last.body AS last_message,last.created_at AS last_message_at
+           FROM members m
+           JOIN likes outgoing ON outgoing.author_id=?1 AND outgoing.target_id=m.id
+           JOIN likes incoming ON incoming.author_id=m.id AND incoming.target_id=?1
+           LEFT JOIN match_messages last ON last.id=(
+             SELECT msg.id FROM match_messages msg
+             WHERE (msg.sender_id=?1 AND msg.recipient_id=m.id)
+                OR (msg.sender_id=m.id AND msg.recipient_id=?1)
+             ORDER BY msg.created_at DESC,msg.id DESC LIMIT 1)
+           WHERE m.id<>?1 AND ${noBlock("m.id")}
+           ORDER BY last.created_at DESC,m.pseudo COLLATE NOCASE,m.id`,
+          viewerId,
+        ),
+        list(
           `
           SELECT a.id,c.id AS chill_id,c.title,a.status,c.cancelled_at,a.decided_at
           FROM applications a JOIN chills c ON c.id=a.chill_id
@@ -318,6 +361,16 @@ export async function handlePulse(
         ),
         applications,
         members: members.map(memberView),
+        matches: matches.map((row) => ({
+          id: row.id,
+          pseudo: row.pseudo,
+          city: row.city,
+          age: ageOf(String(row.birthdate)),
+          photo: row.has_photo ? `/api/portrait?id=${encodeURIComponent(String(row.id))}` : null,
+          online: typeof row.last_seen_at === "string" && Date.now() - Date.parse(row.last_seen_at) < 15 * 60_000,
+          last_message: row.last_message,
+          last_message_at: row.last_message_at,
+        })),
         notifications,
       });
     }
@@ -478,6 +531,24 @@ export async function handlePulse(
         if (!result.meta.changes) fail(409, "Cette discussion est fermée.");
         break;
       }
+      case "send-match": {
+        const body = value(data, "body", "Le message", 2000);
+        const result = await query(
+          `INSERT INTO match_messages (id,sender_id,recipient_id,body,created_at)
+           SELECT ?3,?1,m.id,?4,?5 FROM members m
+           WHERE m.id=?2 AND m.id<>?1
+             AND EXISTS (SELECT 1 FROM likes l WHERE l.author_id=?1 AND l.target_id=m.id)
+             AND EXISTS (SELECT 1 FROM likes l WHERE l.author_id=m.id AND l.target_id=?1)
+             AND ${noBlock("m.id")}`,
+          viewerId,
+          id,
+          crypto.randomUUID(),
+          body,
+          now,
+        ).run();
+        if (!result.meta.changes) fail(404, "Discussion introuvable.");
+        break;
+      }
       case "block": {
         const result = await query(
           `
@@ -499,8 +570,16 @@ export async function handlePulse(
             "SELECT application_id FROM messages WHERE id=?",
             id,
           ).first();
-          if (!message) fail(404, "Message introuvable.");
-          await chat(String(message.application_id));
+          if (message) {
+            await chat(String(message.application_id));
+          } else {
+            const matchMessage = await query(
+              "SELECT id FROM match_messages WHERE id=?2 AND recipient_id=?1",
+              viewerId,
+              id,
+            ).first();
+            if (!matchMessage) fail(404, "Message introuvable.");
+          }
         } else if (kind === "member") {
           if (!(await query("SELECT id FROM members WHERE id=?", id).first()))
             fail(404, "Membre introuvable.");
