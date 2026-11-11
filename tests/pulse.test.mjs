@@ -161,6 +161,16 @@ test("seul un candidat accepté peut lire l’adresse et la capacité est respec
     );
   }
   assert.equal((await call("out"))[1].chills[0].address, undefined);
+  assert.equal(
+    (await call("host", { action: "cancel", id: chill.id }))[0],
+    200,
+  );
+  for (const id of ["a", "b"]) {
+    const cancelled = (await call(id))[1];
+    assert.equal(cancelled.chills[0].address, undefined);
+    assert.equal(cancelled.notifications[0].chill_id, chill.id);
+    assert.ok(cancelled.notifications[0].cancelled_at);
+  }
   assert.equal((await call("a", { action: "block", id: "host" }))[0], 200);
   assert.equal((await call("a"))[1].chills.length, 0);
   assert.equal((await call("a", undefined, "?chat=" + target))[0], 404);

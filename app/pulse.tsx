@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
 } from "react";
@@ -123,6 +123,8 @@ function ageAllowed(birthdate: string) {
 
 export default function PulseApp() {
   const [data, setData] = useState<Data>(empty);
+  const loadVersion = useRef(0);
+  const [dataUpdatedAt, setDataUpdatedAt] = useState(0);
   const [tab, setTab] = useState<Tab>("discover");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -158,10 +160,12 @@ export default function PulseApp() {
     capacity: "6",
     address: "",
   });
-  const load = useCallback(async () => {
+  const load = useCallback(async (syncForms = true) => {
+    const version = ++loadVersion.current;
     try {
       const response = await fetch("/api/pulse", { cache: "no-store" });
       const json = (await response.json()) as ApiResponse;
+      if (version !== loadVersion.current) return;
       if (!response.ok)
         throw new Error(json.error || "Impossible de charger votre espace.");
       setData({
@@ -171,8 +175,9 @@ export default function PulseApp() {
         members: json.members ?? [],
         notifications: json.notifications ?? [],
       });
+      setDataUpdatedAt(Date.now());
       const account = json.account;
-      if (account) {
+      if (account && syncForms) {
         setProfile((p) => ({
           ...p,
           pseudo: account.pseudo ?? "",
@@ -183,9 +188,10 @@ export default function PulseApp() {
       }
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Une erreur est survenue.");
+      if (version === loadVersion.current)
+        setError(e instanceof Error ? e.message : "Une erreur est survenue.");
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
   }, []);
   useEffect(() => {
@@ -218,18 +224,19 @@ export default function PulseApp() {
     () =>
       data.chills.filter(
         (c) =>
+          !c.cancelled_at &&
+          Date.parse(c.starts_at) > dataUpdatedAt &&
           (!category || c.category === category) &&
           (!query ||
             `${c.title} ${c.description} ${c.city} ${c.district ?? ""}`
               .toLowerCase()
               .includes(query.toLowerCase())),
       ),
-    [data.chills, category, query],
+    [data.chills, category, query, dataUpdatedAt],
   );
   const own = data.chills.filter((c) => c.owner_id === data.account?.id);
-  const received = data.applications.filter((a) =>
-    own.some((c) => c.id === a.chill_id),
-  );
+  const ownById = new Map(own.map((chill) => [chill.id, chill]));
+  const received = data.applications.filter((a) => ownById.has(a.chill_id));
   const sent = data.chills.filter(
     (c) => c.owner_id !== data.account?.id && c.application_id,
   );
@@ -240,9 +247,7 @@ export default function PulseApp() {
         id: a.id,
         person: a.pseudo,
         title: a.title,
-        cancelled: own.some(
-          (chill) => chill.id === a.chill_id && chill.cancelled_at,
-        ),
+        cancelled: Boolean(ownById.get(a.chill_id)?.cancelled_at),
       })),
     ...sent
       .filter((chill) => chill.status !== "rejected")
@@ -406,14 +411,16 @@ export default function PulseApp() {
     <div className="app-shell">
       <header className="app-header">
         <div className="app-header-inner">
-          <Link className="brand" href="/">
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Le lien natif évite une erreur React constatée avec Vinext. */}
+          <a className="brand" href="/">
             <span className="brand-symbol">♥</span>
             <span>
               Pulse<span>Gay</span>
             </span>
-          </Link>
+          </a>
           <div className="app-header-actions">
-            <Link href="/">Le site</Link>
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Même retour à l’accueil que le logo. */}
+            <a href="/">Le site</a>
             <a href="/signout-with-chatgpt?return_to=%2F" target="_top">
               Déconnexion
             </a>
@@ -435,13 +442,23 @@ export default function PulseApp() {
             </p>
           </div>
           {data.account && (
-            <button
-              className="button button-gradient"
-              type="button"
-              onClick={() => setTab("create")}
-            >
-              + Créer un chill
-            </button>
+            <div className="app-top-actions">
+              <button
+                className="button button-outline"
+                type="button"
+                disabled={busy}
+                onClick={() => void load(false)}
+              >
+                Actualiser
+              </button>
+              <button
+                className="button button-gradient"
+                type="button"
+                onClick={() => setTab("create")}
+              >
+                + Créer un chill
+              </button>
+            </div>
           )}
         </div>
         {error && (
@@ -472,6 +489,7 @@ export default function PulseApp() {
                 <button
                   key={key}
                   className={tab === key ? "active" : ""}
+                  aria-pressed={tab === key}
                   onClick={() => setTab(key)}
                   type="button"
                 >
@@ -631,6 +649,28 @@ export default function PulseApp() {
                   Gère les demandes reçues sur tes chills et suis tes
                   participations.
                 </p>
+                <h3>Chills organisés</h3>
+                {own.length ? (
+                  own.map((chill) => (
+                    <div className="application-row" key={chill.id}>
+                      <div>
+                        <strong>{chill.title}</strong>
+                        <p>
+                          {dateLabel(chill.starts_at)} · {chill.city}
+                        </p>
+                      </div>
+                      {chill.cancelled_at ? (
+                        <span className="pill-status rejected">Annulé</span>
+                      ) : Date.parse(chill.starts_at) <= dataUpdatedAt ? (
+                        <span className="pill-status">Passé</span>
+                      ) : null}
+                    </div>
+                  ))
+                ) : (
+                  <p className="app-empty">
+                    Tu n’as pas encore organisé de chill.
+                  </p>
+                )}
                 <h3>Demandes reçues</h3>
                 {received.length ? (
                   received.map((a) => (
@@ -639,59 +679,65 @@ export default function PulseApp() {
                         <strong>{a.pseudo}</strong> · {a.title}
                         <p>{a.note || "Aucun message ajouté."}</p>
                         <span className={`pill-status ${a.status}`}>
-                          {a.status === "accepted"
-                            ? "Acceptée"
-                            : a.status === "rejected"
-                              ? "Refusée"
-                              : "En attente"}
+                          {ownById.get(a.chill_id)?.cancelled_at
+                            ? "Chill annulé"
+                            : a.status === "accepted"
+                              ? "Acceptée"
+                              : a.status === "rejected"
+                                ? "Refusée"
+                                : "En attente"}
                         </span>
                       </div>
                       <div className="application-actions">
-                        {a.status === "pending" && (
-                          <>
+                        {a.status === "pending" &&
+                          !ownById.get(a.chill_id)?.cancelled_at &&
+                          Date.parse(ownById.get(a.chill_id)?.starts_at ?? "") >
+                            dataUpdatedAt && (
+                            <>
+                              <button
+                                disabled={busy}
+                                type="button"
+                                onClick={() =>
+                                  void act(
+                                    {
+                                      action: "decide",
+                                      id: a.id,
+                                      status: "accepted",
+                                    },
+                                    "Demande acceptée.",
+                                  )
+                                }
+                              >
+                                Accepter
+                              </button>
+                              <button
+                                disabled={busy}
+                                type="button"
+                                onClick={() =>
+                                  void act(
+                                    {
+                                      action: "decide",
+                                      id: a.id,
+                                      status: "rejected",
+                                    },
+                                    "Demande refusée.",
+                                  )
+                                }
+                              >
+                                Refuser
+                              </button>
+                            </>
+                          )}
+                        {!ownById.get(a.chill_id)?.cancelled_at &&
+                          (a.status === "pending" ||
+                            a.status === "accepted") && (
                             <button
-                              disabled={busy}
                               type="button"
-                              onClick={() =>
-                                void act(
-                                  {
-                                    action: "decide",
-                                    id: a.id,
-                                    status: "accepted",
-                                  },
-                                  "Demande acceptée.",
-                                )
-                              }
+                              onClick={() => void openChat(a.id)}
                             >
-                              Accepter
+                              Ouvrir le chat
                             </button>
-                            <button
-                              disabled={busy}
-                              type="button"
-                              onClick={() =>
-                                void act(
-                                  {
-                                    action: "decide",
-                                    id: a.id,
-                                    status: "rejected",
-                                  },
-                                  "Demande refusée.",
-                                )
-                              }
-                            >
-                              Refuser
-                            </button>
-                          </>
-                        )}
-                        {(a.status === "pending" ||
-                          a.status === "accepted") && (
-                          <button
-                            type="button"
-                            onClick={() => void openChat(a.id)}
-                          >
-                            Ouvrir le chat
-                          </button>
-                        )}
+                          )}
                         <button
                           type="button"
                           onClick={() =>
@@ -734,13 +780,15 @@ export default function PulseApp() {
                           {dateLabel(c.starts_at)} · {c.city}
                         </p>
                         <span className={`pill-status ${c.status ?? ""}`}>
-                          {c.status === "accepted"
-                            ? "Acceptée"
-                            : c.status === "rejected"
-                              ? "Refusée"
-                              : "En attente"}
+                          {c.cancelled_at
+                            ? "Chill annulé"
+                            : c.status === "accepted"
+                              ? "Acceptée"
+                              : c.status === "rejected"
+                                ? "Refusée"
+                                : "En attente"}
                         </span>
-                        {c.status === "accepted" && (
+                        {!c.cancelled_at && c.status === "accepted" && (
                           <div className="detail-panel">
                             <strong>Adresse du rendez-vous</strong>
                             {c.address ||
@@ -748,7 +796,8 @@ export default function PulseApp() {
                           </div>
                         )}
                       </div>
-                      {(c.status === "pending" || c.status === "accepted") &&
+                      {!c.cancelled_at &&
+                        (c.status === "pending" || c.status === "accepted") &&
                         c.application_id && (
                           <button
                             className="simple-button"
@@ -968,6 +1017,7 @@ export default function PulseApp() {
             <button
               key={key}
               className={tab === key ? "active" : ""}
+              aria-pressed={tab === key}
               type="button"
               onClick={() => {
                 setTab(key);

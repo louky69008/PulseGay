@@ -737,6 +737,11 @@ button {
   letter-spacing: -1.4px;
   margin: 0 0 5px;
 }
+.app-top-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .app-topline p {
   color: var(--muted);
   font-size: 14px;
@@ -1353,9 +1358,6 @@ button {
   }
   .app-header-inner {
     padding: 11px 14px;
-  }
-  .app-header-actions > a {
-    display: none;
   }
   .app-panel {
     padding: 18px;

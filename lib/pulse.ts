@@ -229,7 +229,8 @@ export async function handlePulse(
           SELECT c.id,c.owner_id,c.title,c.description,c.category,c.city,c.district,c.starts_at,
             c.capacity,c.cancelled_at,p.pseudo AS organizer,a.id AS application_id,a.status,
             ${applicationsCount} AS taken,
-            CASE WHEN c.owner_id=?1 OR a.status='accepted' THEN place.address ELSE NULL END AS address
+            CASE WHEN c.owner_id=?1 OR (a.status='accepted' AND c.cancelled_at IS NULL)
+              THEN place.address ELSE NULL END AS address
           FROM chills c JOIN members p ON p.id=c.owner_id
           LEFT JOIN applications a ON a.chill_id=c.id AND a.applicant_id=?1
           LEFT JOIN meeting_places place ON place.chill_id=c.id

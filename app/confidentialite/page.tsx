@@ -6,6 +6,7 @@ export const metadata = {
 export default function Confidentialite() {
   return (
     <main className="privacy-sheet">
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Retour à l’accueil en navigation native sur Sites. */}
       <a href="/">← Accueil PulseGay</a>
       <h1>Confidentialité</h1>
       <p>
