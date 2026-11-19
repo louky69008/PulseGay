@@ -677,7 +677,7 @@ export async function handlePulse(
         const metadata = kind === "position" ? JSON.stringify(data.metadata ?? {}) : null;
         const result = await query(
           `INSERT INTO match_messages (id,sender_id,recipient_id,body,kind,metadata,created_at)
-           SELECT ?3,?1,m.id,?4,?7,?8,?5 FROM members m
+           SELECT ?3,?1,m.id,?4,?6,?7,?5 FROM members m
            WHERE m.id=?2 AND m.id<>?1
              AND EXISTS (SELECT 1 FROM likes l WHERE l.author_id=?1 AND l.target_id=m.id)
              AND EXISTS (SELECT 1 FROM likes l WHERE l.author_id=m.id AND l.target_id=?1)
@@ -760,6 +760,7 @@ export async function handlePulse(
     }
     return json({ ok: true });
   } catch (error) {
+    console.error("handlePulse error:", error instanceof Error ? error.stack : error);
     if (error instanceof HttpError)
       return json({ error: error.message }, error.status);
     console.error(

@@ -1,10 +1,11 @@
 const SESSION_COOKIE = "pulsegay_session";
 const SESSION_MAX_AGE = 60 * 60 * 24 * 30;
 
-function getSessionSecret(): string {
+async function getSessionSecret(): Promise<string> {
   try {
-    const { env } = require("cloudflare:workers");
-    if (env?.PULSEGAY_SESSION_SECRET) return String(env.PULSEGAY_SESSION_SECRET);
+    const { env } = await import("cloudflare:workers");
+    const secret = (env as Record<string, unknown>)?.PULSEGAY_SESSION_SECRET;
+    if (secret) return String(secret);
   } catch {
     // Not in a worker context; fall through to process env.
   }
@@ -40,14 +41,14 @@ async function hmacSign(payload: string, secret: string): Promise<string> {
 export async function createSessionToken(userId: string): Promise<string> {
   const payload = JSON.stringify({ userId, iat: Date.now() });
   const encoded = base64UrlEncode(new TextEncoder().encode(payload));
-  const signature = await hmacSign(encoded, getSessionSecret());
+  const signature = await hmacSign(encoded, await getSessionSecret());
   return `${encoded}.${signature}`;
 }
 
 export async function verifySessionToken(token: string): Promise<string | null> {
   const parts = token.split(".");
   if (parts.length !== 2) return null;
-  const expected = await hmacSign(parts[0], getSessionSecret());
+  const expected = await hmacSign(parts[0], await getSessionSecret());
   if (expected !== parts[1]) return null;
   try {
     const payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0])));
