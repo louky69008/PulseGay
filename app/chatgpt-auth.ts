@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { readSessionUserId } from "../lib/session";
 
 export type ChatGPTUser = {
   userId: string;
@@ -22,21 +23,45 @@ export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
   const requestHeaders = await headers();
   const userId = requestHeaders.get(USER_ID_HEADER);
   const email = requestHeaders.get(USER_EMAIL_HEADER);
-  if (!userId || !email) return null;
+  if (userId && email) {
+    const encodedFullName = requestHeaders.get(USER_FULL_NAME_HEADER);
+    const fullName =
+      encodedFullName &&
+      requestHeaders.get(USER_FULL_NAME_ENCODING_HEADER) === PERCENT_ENCODED_UTF8
+        ? safeDecodeURIComponent(encodedFullName)
+        : null;
 
-  const encodedFullName = requestHeaders.get(USER_FULL_NAME_HEADER);
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get(USER_FULL_NAME_ENCODING_HEADER) === PERCENT_ENCODED_UTF8
-      ? safeDecodeURIComponent(encodedFullName)
-      : null;
+    return {
+      userId,
+      displayName: fullName ?? email,
+      email,
+      fullName,
+    };
+  }
 
-  return {
-    userId,
-    displayName: fullName ?? email,
-    email,
-    fullName,
-  };
+  // Session par e-mail/mot de passe (authentification autonome).
+  try {
+    const { env } = await import("cloudflare:workers");
+    const cookieHeader = requestHeaders.get("cookie") ?? "";
+    const sessionUserId = await readSessionUserId(
+      new Request("http://local", { headers: { cookie: cookieHeader } }),
+    );
+    if (!sessionUserId || !env?.DB) return null;
+    const member = await env.DB.prepare(
+      "SELECT id, pseudo, email FROM members WHERE id=?",
+    )
+      .bind(sessionUserId)
+      .first<{ id: string; pseudo: string; email: string | null }>();
+    if (!member) return null;
+    return {
+      userId: member.id,
+      displayName: member.pseudo,
+      email: member.email ?? "",
+      fullName: null,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function requireChatGPTUser(

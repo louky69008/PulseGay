@@ -28,11 +28,11 @@ const formats = [
 export default async function Home() {
   const user = await getChatGPTUser();
   const designer = isSiteDesigner(user?.email, env.PULSEGAY_OWNER_EMAIL);
-  const entry = user ? "/espace" : chatGPTSignInPath("/espace");
+  const entry = user ? "/espace" : "/connexion";
   const discoveryPath = "/espace?onglet=decouvrir";
   const discoveryEntry = user
     ? discoveryPath
-    : chatGPTSignInPath(discoveryPath);
+    : "/connexion";
   return (
     <main className="site-shell" id="accueil">
       <header className="site-header wrap">
@@ -64,7 +64,7 @@ export default async function Home() {
           </a>
           {!designer && <a
             className="button button-gradient button-small"
-            href={entry}
+            href="/inscription"
             target="_top"
           >
             S’inscrire
@@ -104,7 +104,7 @@ export default async function Home() {
           <div className="hero-actions">
             <a
               className="button button-gradient button-large"
-              href={entry}
+              href="/inscription"
               target="_top"
             >
               {designer ? "Ouvrir l’aperçu" : "Créer un compte"}{" "}

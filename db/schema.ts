@@ -14,6 +14,8 @@ export const members = sqliteTable(
   "members",
   {
     id: text().primaryKey(),
+    email: text().unique(),
+    password_hash: text(),
     pseudo: text().notNull(),
     birthdate: text().notNull(),
     city: text().notNull(),
@@ -26,6 +28,7 @@ export const members = sqliteTable(
     identity_consent_at: text(),
     health_preference: text(),
     health_consent_at: text(),
+    tags: text().notNull().default("[]"),
     consent_at: text().notNull(),
     joined_at: text(),
     last_seen_at: text(),

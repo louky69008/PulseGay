@@ -29,6 +29,7 @@ export type DiscoveryMember = {
   instagramHandle?: string | null;
   identity?: string | null;
   healthPreference?: string | null;
+  tags?: string[];
 };
 
 type Filter = "all" | "online" | "nearby" | "new";
@@ -70,6 +71,8 @@ export function Discovery({
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [ageMin, setAgeMin] = useState(18);
+  const [ageMax, setAgeMax] = useState(99);
   const [today] = useState(() => Date.now());
   const dialog = useRef<HTMLDialogElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -97,6 +100,7 @@ export function Discovery({
           today - Date.parse(member.joined_at) > 30 * 86400000)
       )
         return false;
+      if (member.age != null && (member.age < ageMin || member.age > ageMax)) return false;
       return (
         !query.trim() ||
         `${member.pseudo} ${member.city ?? ""} ${member.bio ?? ""}`
@@ -109,7 +113,7 @@ export function Discovery({
         (a, b) => Date.parse(b.joined_at ?? "") - Date.parse(a.joined_at ?? ""),
       );
     return match;
-  }, [real, ownCity, filter, query, today]);
+  }, [real, ownCity, filter, query, today, ageMin, ageMax]);
   const selected = real.find((member) => member.id === selectedId);
   const person = details?.id === selectedId ? details : selected;
   const identity = IDENTITY_OPTIONS.find(({ value }) => value === person?.identity)?.label;
@@ -212,6 +216,16 @@ export function Discovery({
               : filter === "online"
                 ? "En ligne indique une activité au cours des 15 dernières minutes."
                 : "Choisis un filtre ou recherche un pseudo et une ville."}
+          <div style={{ marginTop: "0.75rem", display: "flex", gap: "1rem", alignItems: "center", flexWrap: "wrap" }}>
+            <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              Âge min
+              <input type="number" min={18} max={99} value={ageMin} onChange={(e) => setAgeMin(Number(e.target.value) || 18)} style={{ width: 60 }} />
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              Âge max
+              <input type="number" min={18} max={99} value={ageMax} onChange={(e) => setAgeMax(Number(e.target.value) || 99)} style={{ width: 60 }} />
+            </label>
+          </div>
         </div>
       )}
       <div className="discovery-intro">
@@ -373,7 +387,12 @@ export function Discovery({
                     <dl>
                       {identity && <div><dt>Je suis…</dt><dd>{identity}</dd></div>}
                       {healthPreference && <div><dt>Prévention et santé sexuelle</dt><dd>{healthPreference}</dd></div>}
-                      {socials.map(([network, handle]) => <div key={network}><dt>{network}</dt><dd>@{handle}</dd></div>)}
+                  {person.tags && person.tags.length > 0 && (
+                    <div>
+                      <dt>Tags</dt>
+                      <dd>{person.tags.join(", ")}</dd>
+                    </div>
+                  )}
                     </dl>
                   )}
                 </>

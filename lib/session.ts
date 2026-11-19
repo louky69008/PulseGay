@@ -1,0 +1,81 @@
+const SESSION_COOKIE = "pulsegay_session";
+const SESSION_MAX_AGE = 60 * 60 * 24 * 30;
+
+function getSessionSecret(): string {
+  try {
+    const { env } = require("cloudflare:workers");
+    if (env?.PULSEGAY_SESSION_SECRET) return String(env.PULSEGAY_SESSION_SECRET);
+  } catch {
+    // Not in a worker context; fall through to process env.
+  }
+  return process.env.PULSEGAY_SESSION_SECRET ?? "pulsegay-dev-session-secret-change-me";
+}
+
+function base64UrlEncode(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function base64UrlDecode(value: string): Uint8Array {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "===".slice(0, (4 - (value.length % 4)) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+async function hmacSign(payload: string, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
+  return base64UrlEncode(new Uint8Array(signature));
+}
+
+export async function createSessionToken(userId: string): Promise<string> {
+  const payload = JSON.stringify({ userId, iat: Date.now() });
+  const encoded = base64UrlEncode(new TextEncoder().encode(payload));
+  const signature = await hmacSign(encoded, getSessionSecret());
+  return `${encoded}.${signature}`;
+}
+
+export async function verifySessionToken(token: string): Promise<string | null> {
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const expected = await hmacSign(parts[0], getSessionSecret());
+  if (expected !== parts[1]) return null;
+  try {
+    const payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0])));
+    if (typeof payload?.userId !== "string") return null;
+    if (typeof payload?.iat !== "number") return null;
+    if (Date.now() - payload.iat > SESSION_MAX_AGE * 1000) return null;
+    return payload.userId;
+  } catch {
+    return null;
+  }
+}
+
+export function sessionCookieHeader(token: string): string {
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}`;
+}
+
+export function clearSessionCookieHeader(): string {
+  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+}
+
+export async function readSessionUserId(request: Request): Promise<string | null> {
+  const cookieHeader = request.headers.get("cookie") ?? "";
+  const match = cookieHeader
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${SESSION_COOKIE}=`));
+  if (!match) return null;
+  const token = match.slice(SESSION_COOKIE.length + 1);
+  return verifySessionToken(token);
+}
+path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/lib/session.ts"

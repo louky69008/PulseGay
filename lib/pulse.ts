@@ -122,6 +122,7 @@ function memberView(row: Row) {
         }
       : {}),
     ...(row.liked !== undefined ? { liked: Boolean(row.liked) } : {}),
+    ...(row.tags !== undefined ? { tags: JSON.parse(String(row.tags || "[]")) } : {}),
   };
 }
 
@@ -187,7 +188,7 @@ export async function handlePulse(
 
   try {
     const account = await query(
-      "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.joined_at,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
+      "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.joined_at,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
       viewerId,
     ).first();
     const url = new URL(request.url);
@@ -208,6 +209,9 @@ export async function handlePulse(
       const instagramHandle = socialHandle(data, "instagramHandle", "Le pseudo Instagram", account?.instagram_handle);
       const identity = sensitiveChoice(data, "identity", "identityConsent", "L’identité", IDENTITY_OPTIONS, account?.identity, account?.identity_consent_at, now);
       const health = sensitiveChoice(data, "healthPreference", "healthConsent", "La préférence de santé", HEALTH_OPTIONS, account?.health_preference, account?.health_consent_at, now);
+      const tags = data.tags === undefined
+        ? String(account?.tags ?? "[]")
+        : JSON.stringify(Array.isArray(data.tags) ? data.tags.filter((t) => typeof t === "string").slice(0, 20) : []);
       const birthdate =
         account && (data.birthdate === undefined || data.birthdate === "")
           ? String(account.birthdate)
@@ -231,15 +235,16 @@ export async function handlePulse(
         fail(422, "La date de naissance ne peut pas être modifiée ici.");
       const updated = await query(
         `
-        INSERT INTO members (id,pseudo,birthdate,city,bio,consent_at,joined_at,show_age,x_handle,snapchat_handle,instagram_handle,identity,identity_consent_at,health_preference,health_consent_at)
-        SELECT ?1,?2,?3,?4,?5,?6,?6,?7,?8,?9,?10,?11,?12,?13,?14 WHERE NOT EXISTS
+        INSERT INTO members (id,pseudo,birthdate,city,bio,consent_at,joined_at,show_age,x_handle,snapchat_handle,instagram_handle,identity,identity_consent_at,health_preference,health_consent_at,tags)
+        SELECT ?1,?2,?3,?4,?5,?6,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15 WHERE NOT EXISTS
           (SELECT 1 FROM members WHERE lower(pseudo) = lower(?2) AND id <> ?1)
         ON CONFLICT(id) DO UPDATE SET pseudo=excluded.pseudo, city=excluded.city,
           bio=excluded.bio, show_age=excluded.show_age,
           x_handle=excluded.x_handle, snapchat_handle=excluded.snapchat_handle,
           instagram_handle=excluded.instagram_handle,
           identity=excluded.identity, identity_consent_at=excluded.identity_consent_at,
-          health_preference=excluded.health_preference, health_consent_at=excluded.health_consent_at
+          health_preference=excluded.health_preference, health_consent_at=excluded.health_consent_at,
+          tags=excluded.tags
       `,
         viewerId,
         pseudo,
@@ -255,6 +260,7 @@ export async function handlePulse(
         identity.consentAt,
         health.value,
         health.consentAt,
+        tags,
       ).run();
       if (!updated.meta.changes) fail(409, "Ce pseudo est déjà pris.");
       return json({ ok: true });
@@ -276,7 +282,7 @@ export async function handlePulse(
     if (!data && url.searchParams.has("member")) {
       const id = url.searchParams.get("member")!;
       const target = await query(
-        `SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.last_seen_at,
+        `SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.last_seen_at,
           EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo
          FROM members m WHERE m.id=?2 AND m.id<>?1 AND m.consent_at IS NOT NULL
            AND ${noBlock("m.id")}`,
@@ -434,7 +440,7 @@ export async function handlePulse(
         ),
         list(
           `
-          SELECT m.id,m.pseudo,m.bio,m.city,m.birthdate,m.show_age,m.joined_at,m.last_seen_at,
+          SELECT m.id,m.pseudo,m.bio,m.city,m.birthdate,m.show_age,m.tags,m.joined_at,m.last_seen_at,
             EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo,
             EXISTS(SELECT 1 FROM likes l WHERE l.author_id=?1 AND l.target_id=m.id) AS liked
           FROM members m
@@ -482,6 +488,7 @@ export async function handlePulse(
           identityConsent: Boolean(account.identity_consent_at),
           healthPreference: String(account.health_preference ?? ""),
           healthConsent: Boolean(account.health_consent_at),
+          tags: JSON.parse(String(account.tags ?? "[]")),
         },
         chills: chills.map(({ address, ...chill }) =>
           address === null ? chill : { ...chill, address },

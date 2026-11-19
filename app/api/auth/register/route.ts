@@ -1,0 +1,91 @@
+import { env } from "cloudflare:workers";
+import { isValidEmail, normalizeEmail, hashPassword } from "../../../../lib/auth";
+import { createSessionToken, sessionCookieHeader } from "../../../../lib/session";
+
+export const dynamic = "force-dynamic";
+
+const responseHeaders = {
+  "Cache-Control": "private, no-store",
+  "X-Content-Type-Options": "nosniff",
+};
+
+async function endpoint(request: Request) {
+  if (!env.DB) {
+    return Response.json(
+      { error: "La base PulseGay est momentanément indisponible." },
+      { status: 503, headers: responseHeaders },
+    );
+  }
+  if (request.method !== "POST") {
+    return Response.json({ error: "Méthode non autorisée." }, { status: 405, headers: responseHeaders });
+  }
+  let body: Record<string, unknown>;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ error: "La demande est invalide." }, { status: 400, headers: responseHeaders });
+  }
+  const email = normalizeEmail(String(body.email ?? ""));
+  const password = String(body.password ?? "");
+  const pseudo = String(body.pseudo ?? "").trim();
+  const birthdate = String(body.birthdate ?? "").trim();
+  const city = String(body.city ?? "").trim();
+  const consent = body.consent === true;
+
+  if (!isValidEmail(email)) {
+    return Response.json({ error: "L'adresse e-mail est invalide." }, { status: 422, headers: responseHeaders });
+  }
+  if (password.length < 8 || password.length > 128) {
+    return Response.json({ error: "Le mot de passe doit comporter entre 8 et 128 caractères." }, { status: 422, headers: responseHeaders });
+  }
+  if (pseudo.length < 2 || pseudo.length > 32) {
+    return Response.json({ error: "Le pseudo doit comporter entre 2 et 32 caractères." }, { status: 422, headers: responseHeaders });
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthdate)) {
+    return Response.json({ error: "La date de naissance est invalide." }, { status: 422, headers: responseHeaders });
+  }
+  const age = (await import("../../../../lib/pulse")).ageOf(birthdate);
+  if (age < 18 || age > 120) {
+    return Response.json({ error: "PulseGay est réservé aux adultes de 18 ans et plus." }, { status: 422, headers: responseHeaders });
+  }
+  if (!city || city.length > 60) {
+    return Response.json({ error: "La ville est requise." }, { status: 422, headers: responseHeaders });
+  }
+  if (!consent) {
+    return Response.json({ error: "Ton consentement est requis." }, { status: 422, headers: responseHeaders });
+  }
+
+  const existing = await env.DB.prepare("SELECT id FROM members WHERE lower(email)=?").bind(email).first<{ id: string }>();
+  if (existing) {
+    return Response.json({ error: "Un compte existe déjà avec cette adresse e-mail." }, { status: 409, headers: responseHeaders });
+  }
+
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const passwordHash = await hashPassword(password);
+  try {
+    await env.DB.prepare(
+      `INSERT INTO members (id,email,password_hash,pseudo,birthdate,city,bio,consent_at,joined_at,show_age,x_handle,snapchat_handle,instagram_handle)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    )
+      .bind(id, email, passwordHash, pseudo, birthdate, city, "", now, now, 1, "", "", "")
+      .run();
+  } catch (error) {
+    return Response.json({ error: "Ce pseudo est déjà pris." }, { status: 409, headers: responseHeaders });
+  }
+
+  const token = await createSessionToken(id);
+  return Response.json(
+    { ok: true, userId: id },
+    {
+      status: 201,
+      headers: {
+        ...responseHeaders,
+        "Set-Cookie": sessionCookieHeader(token),
+      },
+    },
+  );
+}
+
+export const POST = endpoint;
+path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/app/api/auth/register/route.ts"

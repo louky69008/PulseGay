@@ -1,0 +1,1 @@
+ALTER TABLE `members` ADD `tags` text DEFAULT '[]' NOT NULL;
