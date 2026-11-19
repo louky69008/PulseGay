@@ -71,6 +71,13 @@
       "when": 1795077430294,
       "tag": "0009_quiet_pixie",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1795080065892,
+      "tag": "0010_skinny_human_fly",
+      "breakpoints": true
     }
   ]
 }

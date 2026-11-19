@@ -87,6 +87,8 @@ type Message = {
   id: string;
   sender_id: string;
   body: string;
+  kind?: string;
+  metadata?: string | null;
   created_at: string;
 };
 type ApiResponse = Partial<Data> & { error?: string; messages?: Message[] };
@@ -581,6 +583,36 @@ export default function PulseApp({
       void load(false);
     }
   };
+  const onSendPosition = async () => {
+    const chatId = selectedMatch ?? selectedChat;
+    if (!chatId || !canChat) return;
+    if (!navigator.geolocation) {
+      window.alert("La géolocalisation n'est pas disponible.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      const metadata = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      if (preview) {
+        setMessages((previous) => [...previous, {
+          id: crypto.randomUUID(),
+          sender_id: previewFixture!.account!.id,
+          body: "",
+          kind: "position",
+          metadata: JSON.stringify(metadata),
+          created_at: new Date().toISOString(),
+        }]);
+        return;
+      }
+      const session = chatSession.current;
+      const ok = await act(
+        { action: selectedMatch ? "send-match" : "send", id: chatId, body: "", kind: "position", metadata },
+        "Position envoyée.",
+      );
+      if (session !== chatSession.current) return;
+      if (ok) setChatRevision((revision) => revision + 1);
+      else if (selectedMatch) closeChat();
+    }, () => window.alert("Position refusée ou indisponible."));
+  };
   const loadClosedReports = async () => {
     if (preview) {
       setClosedReports([]);
@@ -721,9 +753,15 @@ export default function PulseApp({
             <a href="/">Le site</a>
             {data.account && <a href="/espace/exemples">Voir les exemples</a>}
             {preview && <span>Mode concepteur</span>}
-            <a href="/signout-with-chatgpt?return_to=%2F" target="_top">
+            <button
+              type="button"
+              onClick={async () => {
+                await fetch("/api/auth/logout", { method: "POST" });
+                window.location.href = "/";
+              }}
+            >
               Déconnexion
-            </a>
+            </button>
           </div>
         </div>
       </header>
@@ -1604,7 +1642,19 @@ export default function PulseApp({
                           className={`chat-bubble ${m.sender_id === data.account?.id ? "mine" : ""}`}
                           key={m.id}
                         >
-                          {m.body}
+                          {m.kind === "position" ? (
+                            <a
+                              href={`https://www.google.com/maps?q=${encodeURIComponent(
+                                JSON.parse(m.metadata || "{}").lat + "," + JSON.parse(m.metadata || "{}").lng,
+                              )}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              📍 Position partagée
+                            </a>
+                          ) : (
+                            m.body
+                          )}
                           <small>{dateLabel(m.created_at)}</small>
                           {m.sender_id !== data.account?.id && (
                             <button
@@ -1633,6 +1683,9 @@ export default function PulseApp({
                     />
                     <button type="submit" disabled={busy || !chatBody.trim()}>
                       Envoyer
+                    </button>
+                    <button type="button" disabled={busy} onClick={onSendPosition}>
+                      📍
                     </button>
                   </form>
                 </div>

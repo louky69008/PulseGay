@@ -107,6 +107,8 @@ export const messages = sqliteTable(
       .notNull()
       .references(() => members.id, { onDelete: "cascade" }),
     body: text().notNull(),
+    kind: text().notNull().default("text"),
+    metadata: text(),
     created_at: text().notNull(),
   },
   (t) => [index("chat_chronological").on(t.application_id, t.created_at)],
@@ -123,6 +125,8 @@ export const matchMessages = sqliteTable(
       .notNull()
       .references(() => members.id, { onDelete: "cascade" }),
     body: text().notNull(),
+    kind: text().notNull().default("text"),
+    metadata: text(),
     created_at: text().notNull(),
   },
   (t) => [

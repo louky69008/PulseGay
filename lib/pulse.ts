@@ -308,7 +308,7 @@ export async function handlePulse(
       await chat(id);
       const recent = await list(
         `
-        SELECT id,sender_id,body,created_at FROM messages WHERE application_id=?
+        SELECT id,sender_id,body,kind,metadata,created_at FROM messages WHERE application_id=?
         ORDER BY created_at DESC,id DESC LIMIT 100
       `,
         id,
@@ -320,7 +320,7 @@ export async function handlePulse(
       const id = url.searchParams.get("match")!;
       await match(id);
       const recent = await list(
-        `SELECT id,sender_id,body,created_at FROM match_messages
+        `SELECT id,sender_id,body,kind,metadata,created_at FROM match_messages
          WHERE (sender_id=?1 AND recipient_id=?2) OR (sender_id=?2 AND recipient_id=?1)
          ORDER BY created_at DESC,id DESC LIMIT 100`,
         viewerId,
@@ -644,14 +644,17 @@ export async function handlePulse(
         break;
       }
       case "send": {
-        const body = value(data, "body", "Le message", 2000);
+        const kind = typeof data.kind === "string" ? data.kind : "text";
+        if (!["text", "position"].includes(kind)) fail(422, "Type de message invalide.");
+        const body = kind === "text" ? value(data, "body", "Le message", 2000) : "";
+        const metadata = kind === "position" ? JSON.stringify(data.metadata ?? {}) : null;
         const thread = await chat(id);
         if (thread.cancelled_at || thread.status === "rejected")
           fail(409, "Cette discussion est fermée.");
         const result = await query(
           `
-          INSERT INTO messages (id,application_id,sender_id,body,created_at)
-          SELECT ?3,a.id,?1,?4,?5 FROM applications a JOIN chills c ON c.id=a.chill_id
+          INSERT INTO messages (id,application_id,sender_id,body,kind,metadata,created_at)
+          SELECT ?3,a.id,?1,?4,?6,?7,?5 FROM applications a JOIN chills c ON c.id=a.chill_id
           WHERE a.id=?2 AND c.cancelled_at IS NULL AND a.status<>'rejected'
             AND (a.applicant_id=?1 OR c.owner_id=?1)
             AND ${noBlock("CASE WHEN a.applicant_id = ?1 THEN c.owner_id ELSE a.applicant_id END")}
@@ -661,15 +664,20 @@ export async function handlePulse(
           crypto.randomUUID(),
           body,
           now,
+          kind,
+          metadata,
         ).run();
         if (!result.meta.changes) fail(409, "Cette discussion est fermée.");
         break;
       }
       case "send-match": {
-        const body = value(data, "body", "Le message", 2000);
+        const kind = typeof data.kind === "string" ? data.kind : "text";
+        if (!["text", "position"].includes(kind)) fail(422, "Type de message invalide.");
+        const body = kind === "text" ? value(data, "body", "Le message", 2000) : "";
+        const metadata = kind === "position" ? JSON.stringify(data.metadata ?? {}) : null;
         const result = await query(
-          `INSERT INTO match_messages (id,sender_id,recipient_id,body,created_at)
-           SELECT ?3,?1,m.id,?4,?5 FROM members m
+          `INSERT INTO match_messages (id,sender_id,recipient_id,body,kind,metadata,created_at)
+           SELECT ?3,?1,m.id,?4,?7,?8,?5 FROM members m
            WHERE m.id=?2 AND m.id<>?1
              AND EXISTS (SELECT 1 FROM likes l WHERE l.author_id=?1 AND l.target_id=m.id)
              AND EXISTS (SELECT 1 FROM likes l WHERE l.author_id=m.id AND l.target_id=?1)
@@ -679,6 +687,8 @@ export async function handlePulse(
           crypto.randomUUID(),
           body,
           now,
+          kind,
+          metadata,
         ).run();
         if (!result.meta.changes) fail(404, "Discussion introuvable.");
         break;
