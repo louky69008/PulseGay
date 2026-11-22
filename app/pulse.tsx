@@ -177,13 +177,18 @@ const categoryLabel = (value: string) =>
   categories.find((c) => c.value === value)?.label ?? value;
 function formatDate(value: string, timeZone: string = "Europe/Paris") {
   const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? value
-    : new Intl.DateTimeFormat("fr-FR", {
-        dateStyle: "medium",
-        timeStyle: "short",
-        timeZone,
-      }).format(date);
+  if (Number.isNaN(date.getTime())) return value;
+  // Manual formatting to avoid SSR/client hydration mismatches
+  const parts = new Intl.DateTimeFormat("fr-FR", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone,
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("day")} ${get("month")} ${get("year")} à ${get("hour")}:${get("minute")}`;
 }
 function MemberAvatar({ person }: { person: { pseudo: string; photo?: string | null; photoOffset?: string; online?: boolean } }) {
   return (
