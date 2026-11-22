@@ -245,3 +245,37 @@ export const chatAttachments = sqliteTable(
     index("chat_attachments_match").on(t.match_message_id),
   ],
 );
+
+
+export const privateAlbums = sqliteTable(
+  "private_albums",
+  {
+    id: text().primaryKey(),
+    owner_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    granted_to: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    created_at: text().notNull(),
+  },
+  (t) => [
+    uniqueIndex("album_per_pair").on(t.owner_id, t.granted_to),
+  ],
+);
+
+export const albumPhotos = sqliteTable(
+  "album_photos",
+  {
+    id: text().primaryKey(),
+    album_id: text()
+      .notNull()
+      .references(() => privateAlbums.id, { onDelete: "cascade" }),
+    image: blob({ mode: "buffer" }).notNull(),
+    content_type: text().notNull().default("image/webp"),
+    created_at: text().notNull(),
+  },
+  (t) => [
+    index("album_photos_album").on(t.album_id),
+  ],
+);
