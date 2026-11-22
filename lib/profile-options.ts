@@ -176,7 +176,7 @@ export const NSFW_OPTIONS = [
 export const SUBSCRIPTION_PLANS = [
   {
     id: "free",
-    name: "Découverte",
+    name: "Gratuit",
     price: "Gratuit",
     features: [
       "Profil de base et photo",
@@ -187,7 +187,7 @@ export const SUBSCRIPTION_PLANS = [
   },
   {
     id: "plus",
-    name: "Pulse+",
+    name: "Essentiel",
     price: "4,99 € / mois",
     features: [
       "Profil complet : tribus, corps, santé, voyages",
@@ -199,16 +199,15 @@ export const SUBSCRIPTION_PLANS = [
   },
   {
     id: "gold",
-    name: "Pulse Gold",
+    name: "Libre",
     price: "9,99 € / mois",
     features: [
-      "Tout Pulse+",
-      "Mise en avant dans Découvrir",
+      "Tout Essentiel",
+      "Profils sans limitation GPS",
       "Badge Gold sur le profil",
-      "Statistiques de profil avancées",
       "Accès anticipé aux nouveautés",
     ],
-  },
+  }
 ] as const;
 
 export type SubscriptionTier = (typeof SUBSCRIPTION_PLANS)[number]["id"];

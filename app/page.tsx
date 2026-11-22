@@ -253,7 +253,7 @@ export default async function Home() {
         <div className="price-grid">
           {[
             {
-              name: "Basic",
+              name: "Essentiel",
               description: "Plus de profils à découvrir, sans publicité.",
               features: [
                 "Jusqu’à 500 profils à proximité",
@@ -264,9 +264,9 @@ export default async function Home() {
               prices: ["3,99 €", "9,99 €", "24,99 €", "79,99 €"],
             },
             {
-              name: "Sans Limite",
+              name: "Libre",
               description:
-                "Les avantages de Basic, avec davantage de discrétion.",
+                "Les avantages de l’Essentiel, avec davantage de discrétion.",
               features: [
                 "Mode Incognito et visiteurs du profil",
                 "Profils et photos éphémères illimités",

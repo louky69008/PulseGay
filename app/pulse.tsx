@@ -2191,12 +2191,12 @@ export default function PulseApp({
                         onChange={(event) => setDetail("incognito", event.target.checked)}
                       />
                       <span>
-                        Mode incognito {subscriptionActive ? "" : "(réservé à Pulse+)"} : ne pas apparaître dans Découvrir
+                        Mode incognito {subscriptionActive ? "" : "(réservé à Essentiel)"} : ne pas apparaître dans Découvrir
                       </span>
                     </label>
                     {!subscriptionActive && (
                       <p className="field-hint">
-                        <a href="/abonnement">Passe à Pulse+</a> pour activer le mode incognito.
+                        <a href="/abonnement">Passe à Essentiel</a> pour activer le mode incognito.
                       </p>
                     )}
                   </fieldset>

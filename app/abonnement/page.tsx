@@ -44,7 +44,7 @@ export default function Abonnement() {
       </p>
       <p>
         Le mode incognito, les albums privés et les sections sensibles du profil
-        sont réservés aux formules Pulse+ et Pulse Gold. Tu peux masquer ton
+        sont réservés aux formules Essentiel et Libre. Tu peux masquer ton
         statut en ligne dès maintenant, gratuitement.
       </p>
     </main>

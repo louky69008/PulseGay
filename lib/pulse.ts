@@ -271,7 +271,7 @@ export async function handlePulse(
         fail(422, "La date du dernier test est invalide.");
       const tier = String(account?.subscription_tier ?? "free");
       if (details.incognito && tier === "free" && !isAdmin(String(account?.role ?? "member")))
-        fail(403, "Le mode incognito est réservé aux abonnés Pulse+.");
+        fail(403, "Le mode incognito est réservé aux abonnés Essentiel.");
       const detailsJson = JSON.stringify(details);
       const birthdate =
         account && (data.birthdate === undefined || data.birthdate === "")
