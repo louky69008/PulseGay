@@ -11,6 +11,8 @@ import {
   X,
 } from "lucide-react";
 import { HEALTH_OPTIONS, IDENTITY_OPTIONS } from "../lib/profile-options";
+import { socialHref } from "../lib/social-links";
+import { ProfileSections, type PublicProfileDetails } from "./profile-sections";
 import "./discovery.css";
 
 export type DiscoveryMember = {
@@ -32,6 +34,10 @@ export type DiscoveryMember = {
   healthPreference?: string | null;
   tags?: string[];
   distance?: number | null;
+  details?: PublicProfileDetails | null;
+  viewedMe?: boolean;
+  lastSeenAt?: string | null;
+  gold?: boolean;
 };
 type Filter = "all" | "online" | "nearby" | "new";
 const filters: { id: Filter; label: string }[] = [
@@ -40,6 +46,16 @@ const filters: { id: Filter; label: string }[] = [
   { id: "nearby", label: "À proximité" },
   { id: "new", label: "Nouveaux" },
 ];
+function lastSeenLabel(value?: string | null) {
+  if (!value) return "";
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) return "";
+  const minutes = Math.max(1, Math.round((Date.now() - timestamp) / 60_000));
+  if (minutes < 60) return `Vu il y a ${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `Vu il y a ${hours} h`;
+  return `Vu il y a ${Math.round(hours / 24)} j`;
+}
 
 export function Discovery({
   members,
@@ -120,11 +136,11 @@ export function Discovery({
   const identity = IDENTITY_OPTIONS.find(({ value }) => value === person?.identity)?.label;
   const healthPreference = HEALTH_OPTIONS.find(({ value }) => value === person?.healthPreference)?.label;
   const socials = [
-    ["X", person?.xHandle],
-    ["Snapchat", person?.snapchatHandle],
-    ["Instagram", person?.instagramHandle],
-    ["Facebook", person?.facebookHandle],
-  ].filter(([, handle]) => handle);
+    ["X", person?.xHandle ?? ""],
+    ["Snapchat", person?.snapchatHandle ?? ""],
+    ["Instagram", person?.instagramHandle ?? ""],
+    ["Facebook", person?.facebookHandle ?? ""],
+  ].filter(([, handle]) => handle) as [string, string][];
 
   useEffect(() => {
     if (!selectedId) return;
@@ -377,8 +393,11 @@ export function Discovery({
               <div className="discovery-profile-title">
                 <h2 id="discovery-profile-name">{person.pseudo}{person.age != null ? `, ${person.age} ans` : ""}</h2>
                 {person.city && <p><MapPin size={15} aria-hidden="true" /> {person.city}</p>}
-                {person.distance != null && <p>À {person.distance} km</p>}              </div>
-            </header>
+                {person.distance != null && <p>À {person.distance} km</p>}
+                {person.gold && <p className="profile-gold">★ Membre Gold</p>}
+                {person.lastSeenAt && <p>{lastSeenLabel(person.lastSeenAt)}</p>}
+                {person.viewedMe && <p className="profile-viewed-me">👀 A consulté ton profil</p>}
+              </div>            </header>
             <div className="discovery-profile-info">
               <h3>À propos</h3>
               {detailsFailed ? <p role="status">Le profil complet est momentanément indisponible.</p> : (
@@ -389,6 +408,16 @@ export function Discovery({
                     <dl>
                       {identity && <div><dt>Je suis…</dt><dd>{identity}</dd></div>}
                       {healthPreference && <div><dt>Prévention et santé sexuelle</dt><dd>{healthPreference}</dd></div>}
+                      {socials.map(([label, handle]) => (
+                        <div key={label}>
+                          <dt>{label}</dt>
+                          <dd>
+                            <a href={socialHref(label, handle)} target="_blank" rel="noopener noreferrer">
+                              {handle}
+                            </a>
+                          </dd>
+                        </div>
+                      ))}
                   {person.tags && person.tags.length > 0 && (
                     <div>
                       <dt>Tags</dt>
@@ -397,6 +426,7 @@ export function Discovery({
                   )}
                     </dl>
                   )}
+                  <ProfileSections details={person.details} />
                 </>
               )}
               <div className="discovery-profile-actions">

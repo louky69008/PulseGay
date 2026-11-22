@@ -1,4 +1,22 @@
-import { HEALTH_OPTIONS, IDENTITY_OPTIONS } from "./profile-options.ts";
+import {
+  CHAT_ORDER_OPTIONS,
+  ETHNICITY_OPTIONS,
+  GENDER_OPTIONS,
+  HEALTH_OPTIONS,
+  HIV_STATUS_OPTIONS,
+  IDENTITY_OPTIONS,
+  MEETING_PLACES,
+  MORE_GENDER_OPTIONS,
+  MORPHOLOGY_OPTIONS,
+  NSFW_OPTIONS,
+  POSITION_OPTIONS,
+  PROTECTION_OPTIONS,
+  RELATIONSHIP_OPTIONS,
+  TRIBES,
+  LOOKING_FOR_OPTIONS,
+  parseProfileDetails,
+} from "./profile-options.ts";
+import { isAdmin } from "./roles.ts";
 
 type Row = Record<string, string | number | null>;
 type Body = Record<string, unknown>;
@@ -126,6 +144,8 @@ function memberView(row: Row) {
     ...(row.last_seen_at !== undefined
       ? {
           online:
+            Number(row.hide_online ?? 0) === 0 &&
+            Number(row.incognito ?? 0) === 0 &&
             typeof row.last_seen_at === "string" &&
             Date.now() - Date.parse(row.last_seen_at) < 15 * 60_000,
         }
@@ -197,7 +217,7 @@ export async function handlePulse(
 
   try {
     const account = await query(
-      "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.facebook_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.role,m.joined_at,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
+      "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.facebook_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.details,m.subscription_tier,m.subscription_until,m.incognito,m.hide_online,m.role,m.joined_at,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
       viewerId,
     ).first();
     const url = new URL(request.url);
@@ -222,6 +242,37 @@ export async function handlePulse(
       const tags = data.tags === undefined
         ? String(account?.tags ?? "[]")
         : JSON.stringify(Array.isArray(data.tags) ? data.tags.filter((t) => typeof t === "string").slice(0, 20) : []);
+      const details =
+        data.details === undefined
+          ? parseProfileDetails(account?.details)
+          : parseProfileDetails(data.details);
+      const inList = (list: readonly string[]) => new Set(list);
+      const genderValues = new Set(GENDER_OPTIONS.map((option) => option.value as string));
+      details.gender = genderValues.has(details.gender) ? details.gender : "";
+      details.genderMore = details.genderMore.filter((item) => inList(MORE_GENDER_OPTIONS).has(item));
+      details.tribes = details.tribes.filter((item) => inList(TRIBES).has(item));
+      details.interestedTribes = details.interestedTribes.filter((item) => inList(TRIBES).has(item));
+      details.lookingFor = details.lookingFor.filter((item) => inList(LOOKING_FOR_OPTIONS).has(item));
+      details.meetingPlaces = details.meetingPlaces.filter((item) => inList(MEETING_PLACES).has(item));
+      details.morphology = inList(MORPHOLOGY_OPTIONS).has(details.morphology) ? details.morphology : "";
+      details.position = inList(POSITION_OPTIONS).has(details.position) ? details.position : "";
+      details.ethnicity = inList(ETHNICITY_OPTIONS).has(details.ethnicity) ? details.ethnicity : "";
+      details.relationship = inList(RELATIONSHIP_OPTIONS).has(details.relationship) ? details.relationship : "";
+      details.hivStatus = inList(HIV_STATUS_OPTIONS).has(details.hivStatus) ? details.hivStatus : "";
+      details.protection = details.protection.filter((item) => inList(PROTECTION_OPTIONS).has(item));
+      details.chatOrder = inList(CHAT_ORDER_OPTIONS).has(details.chatOrder) ? details.chatOrder : "";
+      details.nsfw = inList(NSFW_OPTIONS).has(details.nsfw) ? details.nsfw : "Ne jamais afficher";
+      details.travel = details.travel.filter((trip) => trip.city && trip.start && trip.end);
+      if (details.height && !/^\d{2,3}$/.test(details.height))
+        fail(422, "La taille doit être un nombre en centimètres.");
+      if (details.weight && !/^\d{2,3}$/.test(details.weight))
+        fail(422, "Le poids doit être un nombre en kilos.");
+      if (details.lastTest && !/^\d{4}-\d{2}-\d{2}$/.test(details.lastTest))
+        fail(422, "La date du dernier test est invalide.");
+      const tier = String(account?.subscription_tier ?? "free");
+      if (details.incognito && tier === "free" && !isAdmin(String(account?.role ?? "member")))
+        fail(403, "Le mode incognito est réservé aux abonnés Pulse+.");
+      const detailsJson = JSON.stringify(details);
       const birthdate =
         account && (data.birthdate === undefined || data.birthdate === "")
           ? String(account.birthdate)
@@ -245,8 +296,8 @@ export async function handlePulse(
         fail(422, "La date de naissance ne peut pas être modifiée ici.");
       const updated = await query(
         `
-        INSERT INTO members (id,pseudo,birthdate,city,bio,consent_at,joined_at,show_age,x_handle,snapchat_handle,instagram_handle,facebook_handle,identity,identity_consent_at,health_preference,health_consent_at,tags)
-        SELECT ?1,?2,?3,?4,?5,?6,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16 WHERE NOT EXISTS
+        INSERT INTO members (id,pseudo,birthdate,city,bio,consent_at,joined_at,show_age,x_handle,snapchat_handle,instagram_handle,facebook_handle,identity,identity_consent_at,health_preference,health_consent_at,tags,details,incognito,hide_online)
+        SELECT ?1,?2,?3,?4,?5,?6,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19 WHERE NOT EXISTS
           (SELECT 1 FROM members WHERE lower(pseudo) = lower(?2) AND id <> ?1)
         ON CONFLICT(id) DO UPDATE SET pseudo=excluded.pseudo, city=excluded.city,
           bio=excluded.bio, show_age=excluded.show_age,
@@ -254,7 +305,8 @@ export async function handlePulse(
           instagram_handle=excluded.instagram_handle, facebook_handle=excluded.facebook_handle,
           identity=excluded.identity, identity_consent_at=excluded.identity_consent_at,
           health_preference=excluded.health_preference, health_consent_at=excluded.health_consent_at,
-          tags=excluded.tags
+          tags=excluded.tags, details=excluded.details,
+          incognito=excluded.incognito, hide_online=excluded.hide_online
       `,
         viewerId,
         pseudo,
@@ -272,6 +324,9 @@ export async function handlePulse(
         health.value,
         health.consentAt,
         tags,
+        detailsJson,
+        Number(details.incognito),
+        Number(details.hideOnline),
       ).run();
       if (!updated.meta.changes) fail(409, "Ce pseudo est déjà pris.");
       return json({ ok: true });
@@ -293,7 +348,7 @@ export async function handlePulse(
     if (!data && url.searchParams.has("member")) {
       const id = url.searchParams.get("member")!;
       const target = await query(
-        `SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.facebook_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.last_seen_at,
+        `SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.facebook_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.details,m.subscription_tier,m.last_seen_at,m.hide_online,m.incognito,
           EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo
          FROM members m WHERE m.id=?2 AND m.id<>?1 AND m.consent_at IS NOT NULL
            AND ${noBlock("m.id")}`,
@@ -331,16 +386,67 @@ export async function handlePulse(
         const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
         distance = Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
       }
+      const targetDetails = parseProfileDetails(target.details);
+      const visibility = targetDetails.visibility;
+      const viewedMe = Boolean(
+        await query(
+          "SELECT 1 AS seen FROM profile_views WHERE viewer_id=? AND viewed_id=? LIMIT 1",
+          id,
+          viewerId,
+        ).first(),
+      );
+      const hidePresence =
+        Number(target.hide_online ?? 0) !== 0 || Number(target.incognito ?? 0) !== 0;
       return json({
         member: {
           ...memberView(target),
-          xHandle: String(target.x_handle),
-          snapchatHandle: String(target.snapchat_handle),
-          instagramHandle: String(target.instagram_handle),
-          facebookHandle: String(target.facebook_handle ?? ""),
+          xHandle: visibility.socials ? String(target.x_handle) : "",
+          snapchatHandle: visibility.socials ? String(target.snapchat_handle) : "",
+          instagramHandle: visibility.socials ? String(target.instagram_handle) : "",
+          facebookHandle: visibility.socials ? String(target.facebook_handle ?? "") : "",
           identity: target.identity_consent_at ? String(target.identity ?? "") : "",
           healthPreference: target.health_consent_at ? String(target.health_preference ?? "") : "",
           distance,
+          viewedMe,
+          gold: String(target.subscription_tier ?? "free") === "gold",
+          lastSeenAt: hidePresence ? null : String(target.last_seen_at ?? ""),
+          details: {
+            gender: targetDetails.gender,
+            genderMore: targetDetails.genderMore,
+            chatOrder: targetDetails.chatOrder,
+            nsfw: targetDetails.nsfw,
+            showBody: targetDetails.showBody,
+            body:
+              visibility.body && targetDetails.showBody
+                ? {
+                    height: targetDetails.height,
+                    weight: targetDetails.weight,
+                    morphology: targetDetails.morphology,
+                    position: targetDetails.position,
+                    ethnicity: targetDetails.ethnicity,
+                    relationship: targetDetails.relationship,
+                  }
+                : null,
+            tribes: visibility.tribes ? targetDetails.tribes : [],
+            interestedTribes: visibility.tribes ? targetDetails.interestedTribes : [],
+            lookingFor: visibility.tribes ? targetDetails.lookingFor : [],
+            meetingPlaces: visibility.tribes ? targetDetails.meetingPlaces : [],
+            health: visibility.health
+              ? {
+                  hivStatus: targetDetails.hivStatus,
+                  lastTest: targetDetails.lastTest,
+                  protection: targetDetails.protection,
+                }
+              : null,
+            travel: visibility.travel ? targetDetails.travel : [],
+            music: visibility.socials
+              ? {
+                  spotify: targetDetails.spotify,
+                  appleMusic: targetDetails.appleMusic,
+                  soundcloud: targetDetails.soundcloud,
+                }
+              : null,
+          },
         },
       });
     }
@@ -572,18 +678,18 @@ export async function handlePulse(
         ),
         list(
           `
-          SELECT m.id,m.pseudo,m.bio,m.city,m.birthdate,m.show_age,m.tags,m.joined_at,m.last_seen_at,
+          SELECT m.id,m.pseudo,m.bio,m.city,m.birthdate,m.show_age,m.tags,m.joined_at,m.last_seen_at,m.hide_online,m.incognito,
             EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo,
             EXISTS(SELECT 1 FROM likes l WHERE l.author_id=?1 AND l.target_id=m.id) AS liked
           FROM members m
-          WHERE m.id<>?1 AND ${noBlock("m.id")}
+          WHERE m.id<>?1 AND m.incognito=0 AND ${noBlock("m.id")}
           ORDER BY CASE WHEN m.city=?2 COLLATE NOCASE THEN 0 ELSE 1 END, m.pseudo LIMIT 100
         `,
           viewerId,
           String(account.city),
         ),
         list(
-          `SELECT m.id,m.pseudo,m.city,m.birthdate,m.show_age,m.last_seen_at,
+          `SELECT m.id,m.pseudo,m.city,m.birthdate,m.show_age,m.last_seen_at,m.hide_online,m.incognito,
              EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo,
              last.body AS last_message,last.created_at AS last_message_at
            FROM members m
@@ -622,6 +728,10 @@ export async function handlePulse(
           healthPreference: String(account.health_preference ?? ""),
           healthConsent: Boolean(account.health_consent_at),
           tags: JSON.parse(String(account.tags ?? "[]")),
+          details: parseProfileDetails(account.details),
+          subscriptionTier: String(account.subscription_tier ?? "free"),
+          subscriptionUntil: account.subscription_until ? String(account.subscription_until) : null,
+          incognito: Number(account.incognito) !== 0,
           role: String(account.role ?? "member"),
         },
         chills: chills.map(({ address, ...chill }) =>

@@ -691,3 +691,65 @@ test("les portraits bornent aussi les dimensions décodées des trois variantes 
     new Uint8Array(original),
   );
 });
+
+test("le profil étendu respecte la visibilité, les vues et le mode incognito", async () => {
+  const call = fixture();
+  await call("a", profile("Alpha"));
+  await call("b", profile("Bravo"));
+  const extended = {
+    action: "profile",
+    pseudo: "Bravo",
+    city: "Paris",
+    bio: "Salut",
+    birthdate: "",
+    details: {
+      gender: "homme-trans",
+      genderMore: ["Androgyne"],
+      tribes: ["Ours", "Geek"],
+      interestedTribes: ["Twink"],
+      lookingFor: ["Amitié", "Plaisir"],
+      meetingPlaces: ["Bar"],
+      height: "180",
+      weight: "75",
+      morphology: "Sportif",
+      position: "Versa",
+      ethnicity: "Métis",
+      relationship: "Célibataire",
+      showBody: true,
+      travel: [{ city: "Lyon", postal: "69000", start: "2026-12-01", end: "2026-12-05" }],
+      hivStatus: "Négatif",
+      lastTest: "2026-10-01",
+      protection: ["Préservatif"],
+      chatOrder: "Visage d'abord",
+      nsfw: "Me demander à chaque fois",
+      spotify: "bravo",
+      visibility: { body: true, tribes: true, health: true, travel: true, socials: true },
+      incognito: true,
+    },
+  };
+  assert.equal((await call("b", extended))[0], 403);
+
+  delete extended.details.incognito;
+  assert.equal((await call("b", extended))[0], 200);
+  const account = (await call("b"))[1].account;
+  assert.deepEqual(account.details.tribes, ["Ours", "Geek"]);
+  assert.equal(account.details.body, undefined);
+
+  const seen = (await call("a", undefined, "?member=b"))[1].member;
+  assert.deepEqual(seen.details.tribes, ["Ours", "Geek"]);
+  assert.equal(seen.details.body.height, "180");
+  assert.equal(seen.details.health.hivStatus, "Négatif");
+  assert.equal(seen.details.music.spotify, "bravo");
+
+  extended.details.visibility = { body: false, tribes: false, health: false, travel: false, socials: false };
+  assert.equal((await call("b", extended))[0], 200);
+  const hidden = (await call("a", undefined, "?member=b"))[1].member;
+  assert.equal(hidden.details.body, null);
+  assert.deepEqual(hidden.details.tribes, []);
+  assert.equal(hidden.details.health, null);
+  assert.deepEqual(hidden.details.travel, []);
+  assert.equal(hidden.details.music, null);
+
+  const reverse = (await call("b", undefined, "?member=a"))[1].member;
+  assert.equal(reverse.viewedMe, true);
+});

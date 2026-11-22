@@ -10,7 +10,30 @@ import {
 } from "react";
 import { Home, Search, Heart, MapPin, MessageSquare, UserRound, X } from "lucide-react";
 import { Discovery, type DiscoveryMember } from "./discovery";
-import { HEALTH_OPTIONS, IDENTITY_OPTIONS } from "../lib/profile-options";
+import { ProfileSections } from "./profile-sections";
+import {
+  CHAT_ORDER_OPTIONS,
+  DEFAULT_PROFILE_DETAILS,
+  ETHNICITY_OPTIONS,
+  GENDER_OPTIONS,
+  HEALTH_OPTIONS,
+  HIV_STATUS_OPTIONS,
+  IDENTITY_OPTIONS,
+  LOOKING_FOR_OPTIONS,
+  MEETING_PLACES,
+  MORE_GENDER_OPTIONS,
+  MORPHOLOGY_OPTIONS,
+  NSFW_OPTIONS,
+  POSITION_OPTIONS,
+  PROTECTION_OPTIONS,
+  RELATIONSHIP_OPTIONS,
+  SUBSCRIPTION_PLANS,
+  TRIBES,
+  parseProfileDetails,
+  type ProfileDetails,
+  type SubscriptionTier,
+} from "../lib/profile-options";
+import { socialHref } from "../lib/social-links";
 import "./matches.css";
 
 type Account = {
@@ -31,6 +54,11 @@ type Account = {
   photo?: string | null;
   tags?: string[];
   distance?: number | null;
+  details?: ProfileDetails;
+  subscriptionTier?: SubscriptionTier;
+  subscriptionUntil?: string | null;
+  incognito?: boolean;
+  role?: string;
 };
 type Chill = {
   id: string;
@@ -120,6 +148,7 @@ type ProfileDraft = {
   healthPreference: string;
   healthConsent: boolean;
   tags: string[];
+  details: ProfileDetails;
 };
 type Tab =
   | "discover"
@@ -208,6 +237,43 @@ function gifUrl(metadata?: string | null) {
     return "";
   }
 }
+function CheckGrid({
+  options,
+  values,
+  onChange,
+  max,
+}: {
+  options: readonly string[];
+  values: string[];
+  onChange: (next: string[]) => void;
+  max?: number;
+}) {
+  return (
+    <div className="chip-grid">
+      {options.map((option) => {
+        const checked = values.includes(option);
+        const full = max !== undefined && values.length >= max && !checked;
+        return (
+          <label className={`chip${checked ? " on" : ""}`} key={option}>
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={full}
+              onChange={() =>
+                onChange(
+                  checked
+                    ? values.filter((value) => value !== option)
+                    : [...values, option],
+                )
+              }
+            />
+            <span>{option}</span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
 function MemberAvatar({ person }: { person: { pseudo: string; photo?: string | null; photoOffset?: string; online?: boolean } }) {
   return (
     <span
@@ -289,8 +355,7 @@ export default function PulseApp({
   const [recording, setRecording] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
-  const [profile, setProfile] = useState<ProfileDraft>({
-    pseudo: previewFixture?.account?.pseudo ?? "",
+  const [profile, setProfile] = useState<ProfileDraft>({    pseudo: previewFixture?.account?.pseudo ?? "",
     bio: previewFixture?.account?.bio ?? "",
     city: previewFixture?.account?.city ?? "",
     birthdate: "",
@@ -305,7 +370,10 @@ export default function PulseApp({
     healthPreference: previewFixture?.account?.healthPreference ?? "",
     healthConsent: previewFixture?.account?.healthConsent ?? false,
     tags: previewFixture?.account?.tags ?? [],
+    details: parseProfileDetails(previewFixture?.account?.details ?? DEFAULT_PROFILE_DETAILS),
   });
+  const [tagQuery, setTagQuery] = useState("");
+  const [tribeQuery, setTribeQuery] = useState("");
   const [create, setCreate] = useState({
     title: "",
     description: "",
@@ -355,6 +423,7 @@ export default function PulseApp({
           healthPreference: account.healthPreference ?? "",
           healthConsent: account.healthConsent ?? false,
            tags: account.tags ?? [],
+           details: parseProfileDetails(account.details),
         }));
         setCreate((c) => ({ ...c, city: c.city || account.city || "" }));
       }
@@ -370,11 +439,6 @@ export default function PulseApp({
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
   }, [load]);
-  useEffect(() => {
-    if (preview || !data.account) return;
-    if (tab !== "profile") return;
-    void loadProfileViews();
-  }, [tab, data.account?.id, preview]);
   useEffect(() => {
     if (preview) return;
     if (loading || busy || !data.account?.id || selectedChat || selectedMatch ||
@@ -505,7 +569,7 @@ export default function PulseApp({
     ["Snapchat", profilePerson?.snapchatHandle],
     ["Instagram", profilePerson?.instagramHandle],
     ["Facebook", profilePerson?.facebookHandle],
-  ].filter(([, handle]) => handle);
+  ].filter(([, handle]) => handle) as [string, string][];
   const canChat =
     selectedMatch !== null
       ? Boolean(activeMatch)
@@ -539,10 +603,12 @@ export default function PulseApp({
     setMessages([]);
     setChatBody("");
   }, []);
-  useEffect(() => {
+  const [lastSelectedProfile, setLastSelectedProfile] = useState<string | null>(selectedProfile);
+  if (lastSelectedProfile !== selectedProfile) {
+    setLastSelectedProfile(selectedProfile);
     setProfileDetails(null);
     setProfileDetailsFailed(false);
-  }, [selectedProfile]);
+  }
   useEffect(() => {
     if (!selectedProfile) return;
     if (profileDialog.current && !profileDialog.current.open) profileDialog.current.showModal();
@@ -631,6 +697,32 @@ export default function PulseApp({
       window.scrollTo({ top: 0, behavior: "instant" });
     }
   };
+  const profileFormRef = useRef<HTMLFormElement>(null);
+  function setDetail<K extends keyof ProfileDetails>(key: K, value: ProfileDetails[K]) {
+    setProfile((current) => ({
+      ...current,
+      details: { ...current.details, [key]: value },
+    }));
+  }
+  const updateTrip = (index: number, patch: Partial<ProfileDetails["travel"][number]>) =>
+    setDetail(
+      "travel",
+      profile.details.travel.map((trip, tripIndex) =>
+        tripIndex === index ? { ...trip, ...patch } : trip,
+      ),
+    );
+  const addTrip = () =>
+    setDetail("travel", [
+      ...profile.details.travel,
+      { city: "", postal: "", start: "", end: "" },
+    ].slice(0, 3));
+  const removeTrip = (index: number) =>
+    setDetail("travel", profile.details.travel.filter((_, tripIndex) => tripIndex !== index));
+  const subscriptionTier = (data.account?.subscriptionTier ?? "free") as SubscriptionTier;
+  const subscriptionPlan =
+    SUBSCRIPTION_PLANS.find((plan) => plan.id === subscriptionTier) ?? SUBSCRIPTION_PLANS[0];
+  const subscriptionActive =
+    subscriptionTier !== "free" || data.account?.role === "admin";
   const onCreate = async (event: FormEvent) => {
     event.preventDefault();
     if (!create.starts_at) return;
@@ -902,10 +994,7 @@ export default function PulseApp({
     }
   };
   const loadProfileViews = async () => {
-    if (preview) {
-      setProfileViews([]);
-      return;
-    }
+    if (preview) return;
     try {
       const response = await fetch("/api/pulse?viewed-me=1", { cache: "no-store" });
       if (!response.ok) throw new Error("Chargement impossible");
@@ -915,6 +1004,12 @@ export default function PulseApp({
       setError("Impossible de charger les vues de profil.");
     }
   };
+  useEffect(() => {
+    if (preview || !data.account) return;
+    if (tab !== "profile") return;
+    const timer = window.setTimeout(() => void loadProfileViews(), 0);
+    return () => window.clearTimeout(timer);
+  }, [tab, data.account?.id, preview]);
   const onReport = async (event: FormEvent) => {
     event.preventDefault();
     if (!reportTarget || !reportReason.trim()) return;
@@ -1629,6 +1724,18 @@ export default function PulseApp({
                         Supprimer la photo
                       </button>
                     )}
+                    <button
+                      className="button button-gradient"
+                      type="button"
+                      onClick={() => {
+                        profileFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        profileFormRef.current
+                          ?.querySelector<HTMLInputElement>("input")
+                          ?.focus();
+                      }}
+                    >
+                      Modifier le profil
+                    </button>
                   </div>
                 </div>
                 <section className="profile-views" aria-labelledby="profile-views-title">
@@ -1640,7 +1747,7 @@ export default function PulseApp({
                           {view.photo && <img src={view.photo} alt="" width={32} height={32} />}
                           <strong>{view.pseudo}</strong>
                           {view.city && <span> · {view.city}</span>}
-                          <small> · {view.viewed_at}</small>
+                          <small> · {dateLabel(view.viewed_at)}</small>
                         </li>
                       ))}
                     </ul>
@@ -1648,7 +1755,7 @@ export default function PulseApp({
                     <p className="app-empty">Personne n’a encore vu ton profil.</p>
                   )}
                 </section>
-                <form className="form-grid" onSubmit={onProfile}>
+                <form className="form-grid" ref={profileFormRef} onSubmit={onProfile}>
                   <label className="field">
                     Pseudo
                     <input
@@ -1686,7 +1793,27 @@ export default function PulseApp({
                     <small>{profile.bio.length} / 500</small>
                   </label>
                   <fieldset className="profile-section field-full">
-                    <legend>Je suis…</legend>
+                    <legend>Genre</legend>
+                    <select
+                      aria-label="Genre"
+                      value={profile.details.gender}
+                      onChange={(event) => setDetail("gender", event.target.value)}
+                    >
+                      <option value="">Je préfère ne pas dire</option>
+                      {GENDER_OPTIONS.map(({ value, label }) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select>
+                    <p className="field-hint">Précisions (3 maximum)</p>
+                    <CheckGrid
+                      options={MORE_GENDER_OPTIONS}
+                      values={profile.details.genderMore}
+                      max={3}
+                      onChange={(next) => setDetail("genderMore", next)}
+                    />
+                  </fieldset>
+                  <fieldset className="profile-section field-full">
+                    <legend>Orientation</legend>
                     <select
                       aria-label="Je suis…"
                       value={profile.identity}
@@ -1717,6 +1844,189 @@ export default function PulseApp({
                     </label>
                   </div>
                   <fieldset className="profile-section field-full">
+                    <legend>Corps et apparence</legend>
+                    <div className="form-grid">
+                      <label className="field">
+                        Taille (cm)
+                        <input
+                          inputMode="numeric"
+                          maxLength={3}
+                          placeholder="180"
+                          value={profile.details.height}
+                          onChange={(event) => setDetail("height", event.target.value.replace(/\D/g, ""))}
+                        />
+                      </label>
+                      <label className="field">
+                        Poids (kg)
+                        <input
+                          inputMode="numeric"
+                          maxLength={3}
+                          placeholder="75"
+                          value={profile.details.weight}
+                          onChange={(event) => setDetail("weight", event.target.value.replace(/\D/g, ""))}
+                        />
+                      </label>
+                      <label className="field">
+                        Morphologie
+                        <select
+                          value={profile.details.morphology}
+                          onChange={(event) => setDetail("morphology", event.target.value)}
+                        >
+                          <option value="">Je préfère ne pas dire</option>
+                          {MORPHOLOGY_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+                        </select>
+                      </label>
+                      <label className="field">
+                        Position
+                        <select
+                          value={profile.details.position}
+                          onChange={(event) => setDetail("position", event.target.value)}
+                        >
+                          <option value="">Je préfère ne pas dire</option>
+                          {POSITION_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+                        </select>
+                      </label>
+                      <label className="field">
+                        Ethnicité
+                        <select
+                          value={profile.details.ethnicity}
+                          onChange={(event) => setDetail("ethnicity", event.target.value)}
+                        >
+                          <option value="">Je préfère ne pas dire</option>
+                          {ETHNICITY_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+                        </select>
+                      </label>
+                      <label className="field">
+                        Situation amoureuse
+                        <select
+                          value={profile.details.relationship}
+                          onChange={(event) => setDetail("relationship", event.target.value)}
+                        >
+                          <option value="">Je préfère ne pas dire</option>
+                          {RELATIONSHIP_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+                        </select>
+                      </label>
+                    </div>
+                    <label className="consent-label">
+                      <input
+                        type="checkbox"
+                        checked={profile.details.showBody}
+                        onChange={(event) => setDetail("showBody", event.target.checked)}
+                      />
+                      <span>Afficher mes attributs (taille, poids, morphologie, position…)</span>
+                    </label>
+                    <label className="consent-label">
+                      <input
+                        type="checkbox"
+                        checked={profile.details.visibility.body}
+                        onChange={(event) =>
+                          setDetail("visibility", { ...profile.details.visibility, body: event.target.checked })
+                        }
+                      />
+                      <span>Afficher cette section sur mon profil public</span>
+                    </label>
+                  </fieldset>
+                  <fieldset className="profile-section field-full">
+                    <legend>Mes tribus</legend>
+                    <p>Choisis jusqu’à 8 tribus qui te décrivent.</p>
+                    <input
+                      className="filter-search"
+                      placeholder="Rechercher une tribu…"
+                      value={tribeQuery}
+                      onChange={(event) => setTribeQuery(event.target.value)}
+                    />
+                    <CheckGrid
+                      options={TRIBES.filter((tribe) =>
+                        tribe.toLocaleLowerCase("fr").includes(tribeQuery.trim().toLocaleLowerCase("fr")),
+                      )}
+                      values={profile.details.tribes}
+                      max={8}
+                      onChange={(next) => setDetail("tribes", next)}
+                    />
+                    <p className="field-hint">Les tribus qui m’intéressent</p>
+                    <CheckGrid
+                      options={TRIBES.filter((tribe) =>
+                        tribe.toLocaleLowerCase("fr").includes(tribeQuery.trim().toLocaleLowerCase("fr")),
+                      )}
+                      values={profile.details.interestedTribes}
+                      max={8}
+                      onChange={(next) => setDetail("interestedTribes", next)}
+                    />
+                    <p className="field-hint">Ce que je cherche</p>
+                    <CheckGrid
+                      options={LOOKING_FOR_OPTIONS}
+                      values={profile.details.lookingFor}
+                      onChange={(next) => setDetail("lookingFor", next)}
+                    />
+                    <p className="field-hint">Où se retrouver</p>
+                    <CheckGrid
+                      options={MEETING_PLACES}
+                      values={profile.details.meetingPlaces}
+                      onChange={(next) => setDetail("meetingPlaces", next)}
+                    />
+                    <label className="consent-label">
+                      <input
+                        type="checkbox"
+                        checked={profile.details.visibility.tribes}
+                        onChange={(event) =>
+                          setDetail("visibility", { ...profile.details.visibility, tribes: event.target.checked })
+                        }
+                      />
+                      <span>Afficher mes tribus et préférences sur mon profil public</span>
+                    </label>
+                  </fieldset>
+                  <fieldset className="profile-section field-full">
+                    <legend>Voyages</legend>
+                    <p>Préviens les autres de tes prochains déplacements (3 maximum).</p>
+                    {profile.details.travel.map((trip, index) => (
+                      <div className="travel-row" key={index}>
+                        <input
+                          placeholder="Ville"
+                          maxLength={60}
+                          value={trip.city}
+                          onChange={(event) => updateTrip(index, { city: event.target.value })}
+                        />
+                        <input
+                          placeholder="Code postal"
+                          maxLength={10}
+                          value={trip.postal}
+                          onChange={(event) => updateTrip(index, { postal: event.target.value })}
+                        />
+                        <input
+                          type="date"
+                          aria-label="Date de début"
+                          value={trip.start}
+                          onChange={(event) => updateTrip(index, { start: event.target.value })}
+                        />
+                        <input
+                          type="date"
+                          aria-label="Date de fin"
+                          value={trip.end}
+                          onChange={(event) => updateTrip(index, { end: event.target.value })}
+                        />
+                        <button type="button" onClick={() => removeTrip(index)}>Supprimer</button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      className="simple-button"
+                      disabled={profile.details.travel.length >= 3}
+                      onClick={addTrip}
+                    >
+                      Ajouter un voyage
+                    </button>
+                    <label className="consent-label">
+                      <input
+                        type="checkbox"
+                        checked={profile.details.visibility.travel}
+                        onChange={(event) =>
+                          setDetail("visibility", { ...profile.details.visibility, travel: event.target.checked })
+                        }
+                      />
+                      <span>Afficher mes voyages sur mon profil public</span>
+                    </label>
+                  </fieldset>
+                  <fieldset className="profile-section field-full">
                     <legend>Prévention et santé sexuelle</legend>
                     <select
                       aria-label="Prévention et santé sexuelle"
@@ -1733,32 +2043,176 @@ export default function PulseApp({
                         <span>J’accepte que PulseGay enregistre et affiche ce choix sur mon profil aux membres majeurs inscrits.</span>
                       </label>
                     )}
+                    <div className="form-grid">
+                      <label className="field">
+                        Statut VIH
+                        <select
+                          value={profile.details.hivStatus}
+                          onChange={(event) => setDetail("hivStatus", event.target.value)}
+                        >
+                          <option value="">Ne pas afficher</option>
+                          {HIV_STATUS_OPTIONS.filter((option) => option !== "Ne pas afficher").map((option) => (
+                            <option key={option} value={option}>{option}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="field">
+                        Date du dernier test
+                        <input
+                          type="date"
+                          value={profile.details.lastTest}
+                          onChange={(event) => setDetail("lastTest", event.target.value)}
+                        />
+                      </label>
+                    </div>
+                    <p className="field-hint">Protection et pratiques</p>
+                    <CheckGrid
+                      options={PROTECTION_OPTIONS}
+                      values={profile.details.protection}
+                      onChange={(next) => setDetail("protection", next)}
+                    />
+                    <label className="consent-label">
+                      <input
+                        type="checkbox"
+                        checked={profile.details.visibility.health}
+                        onChange={(event) =>
+                          setDetail("visibility", { ...profile.details.visibility, health: event.target.checked })
+                        }
+                      />
+                      <span>J’accepte d’afficher ces informations de santé sur mon profil public</span>
+                    </label>
                   </fieldset>
                   <fieldset className="profile-section field-full">
                     <legend>Réseaux sociaux</legend>
                     <p>Les pseudos renseignés et enregistrés sont visibles par les membres majeurs inscrits qui ouvrent ton profil.</p>
-                    {([
-                      ["xHandle", "X"],
-                      ["snapchatHandle", "Snapchat"],
-                      ["instagramHandle", "Instagram"],
-                      ["facebookHandle", "Facebook"],
-                    ] as const).map(([key, network]) => (
-                      <label className="field" key={key}>
-                        Pseudo {network} (facultatif)
+                    <div className="form-grid">
+                      {([
+                        ["xHandle", "X"],
+                        ["snapchatHandle", "Snapchat"],
+                        ["instagramHandle", "Instagram"],
+                        ["facebookHandle", "Facebook"],
+                      ] as const).map(([key, network]) => (
+                        <label className="field" key={key}>
+                          Pseudo {network} (facultatif)
+                          <input
+                            maxLength={31}
+                            placeholder="@pseudo"
+                            value={profile[key]}
+                            onChange={(event) => setProfile({ ...profile, [key]: event.target.value })}
+                          />
+                        </label>
+                      ))}
+                      <label className="field">
+                        Spotify (facultatif)
                         <input
-                          maxLength={31}
-                          placeholder="@pseudo"
-                          value={profile[key]}
-                          onChange={(event) => setProfile({ ...profile, [key]: event.target.value })}
+                          maxLength={80}
+                          placeholder="Lien ou pseudo Spotify"
+                          value={profile.details.spotify}
+                          onChange={(event) => setDetail("spotify", event.target.value)}
                         />
                       </label>
-                    ))}
+                      <label className="field">
+                        Apple Music (facultatif)
+                        <input
+                          maxLength={80}
+                          placeholder="Lien Apple Music"
+                          value={profile.details.appleMusic}
+                          onChange={(event) => setDetail("appleMusic", event.target.value)}
+                        />
+                      </label>
+                      <label className="field">
+                        SoundCloud (facultatif)
+                        <input
+                          maxLength={80}
+                          placeholder="Lien ou pseudo SoundCloud"
+                          value={profile.details.soundcloud}
+                          onChange={(event) => setDetail("soundcloud", event.target.value)}
+                        />
+                      </label>
+                    </div>
+                    <label className="consent-label">
+                      <input
+                        type="checkbox"
+                        checked={profile.details.visibility.socials}
+                        onChange={(event) =>
+                          setDetail("visibility", { ...profile.details.visibility, socials: event.target.checked })
+                        }
+                      />
+                      <span>Afficher mes réseaux sociaux sur mon profil public</span>
+                    </label>
+                  </fieldset>
+                  <fieldset className="profile-section field-full">
+                    <legend>Préférences de chat et de photos</legend>
+                    <div className="form-grid">
+                      <label className="field">
+                        Afficher en premier
+                        <select
+                          value={profile.details.chatOrder}
+                          onChange={(event) => setDetail("chatOrder", event.target.value)}
+                        >
+                          <option value="">Pas de préférence</option>
+                          {CHAT_ORDER_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+                        </select>
+                      </label>
+                      <label className="field">
+                        Images NSFW
+                        <select
+                          value={profile.details.nsfw}
+                          onChange={(event) => setDetail("nsfw", event.target.value)}
+                        >
+                          {NSFW_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+                        </select>
+                      </label>
+                    </div>
+                    <p className="field-hint">Ces préférences sont visibles par les autres membres et servent à filtrer les contenus sensibles.</p>
+                  </fieldset>
+                  <fieldset className="profile-section field-full">
+                    <legend>Abonnement</legend>
+                    <p>
+                      Formule actuelle : <strong>{subscriptionPlan.name}</strong> · {subscriptionPlan.price}
+                      {data.account?.subscriptionUntil
+                        ? ` · jusqu’au ${dateLabel(data.account.subscriptionUntil).slice(0, 12)}`
+                        : ""}
+                    </p>
+                    <a className="simple-button" href="/abonnement">Changer d’abonnement</a>
+                    <label className="consent-label">
+                      <input
+                        type="checkbox"
+                        checked={profile.details.hideOnline}
+                        onChange={(event) => setDetail("hideOnline", event.target.checked)}
+                      />
+                      <span>Masquer mon statut en ligne</span>
+                    </label>
+                    <label className="consent-label">
+                      <input
+                        type="checkbox"
+                        checked={profile.details.incognito}
+                        disabled={!subscriptionActive}
+                        onChange={(event) => setDetail("incognito", event.target.checked)}
+                      />
+                      <span>
+                        Mode incognito {subscriptionActive ? "" : "(réservé à Pulse+)"} : ne pas apparaître dans Découvrir
+                      </span>
+                    </label>
+                    {!subscriptionActive && (
+                      <p className="field-hint">
+                        <a href="/abonnement">Passe à Pulse+</a> pour activer le mode incognito.
+                      </p>
+                    )}
                   </fieldset>
                   <fieldset className="profile-section field-full">
                     <legend>Tags</legend>
                     <p>Coche les tags qui te décrivent le mieux.</p>
+                    <input
+                      className="filter-search"
+                      placeholder="Rechercher un tag…"
+                      value={tagQuery}
+                      onChange={(event) => setTagQuery(event.target.value)}
+                    />
                     <div className="tag-grid">
-                      {PROFILE_TAGS.map((tag) => (
+                      {PROFILE_TAGS.filter((tag) =>
+                        tag.toLocaleLowerCase("fr").includes(tagQuery.trim().toLocaleLowerCase("fr")),
+                      ).map((tag) => (
                         <label className="consent-label" key={tag}>
                           <input
                             type="checkbox"
@@ -2260,6 +2714,9 @@ export default function PulseApp({
                   {profilePerson.distance != null && (
                     <p>À {profilePerson.distance} km</p>
                   )}
+                  {profilePerson.viewedMe && (
+                    <p className="profile-viewed-me">👀 A consulté ton profil</p>
+                  )}
                 </div>
               </header>
               <div className="discovery-profile-info">
@@ -2298,11 +2755,20 @@ export default function PulseApp({
                         {profileSocials.map(([label, handle]) => (
                           <div key={label}>
                             <dt>{label}</dt>
-                            <dd>{handle}</dd>
+                            <dd>
+                              <a
+                                href={socialHref(label, handle)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                {handle}
+                              </a>
+                            </dd>
                           </div>
                         ))}
                       </dl>
                     )}
+                    <ProfileSections details={profilePerson.details} />
                   </>
                 )}
                 {selectedProfileMember && (
