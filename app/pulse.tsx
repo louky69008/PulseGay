@@ -23,12 +23,14 @@ type Account = {
   xHandle?: string;
   snapchatHandle?: string;
   instagramHandle?: string;
+  facebookHandle?: string;
   identity?: string;
   identityConsent?: boolean;
   healthPreference?: string;
   healthConsent?: boolean;
   photo?: string | null;
   tags?: string[];
+  distance?: number | null;
 };
 type Chill = {
   id: string;
@@ -56,7 +58,7 @@ type Application = {
   note: string | null;
   status: string;
 };
-type Member = DiscoveryMember;
+type Member = DiscoveryMember & { distance?: number | null };
 type Match = {
   id: string;
   pseudo: string;
@@ -75,6 +77,13 @@ type Notice = {
   status?: string;
   cancelled_at?: string | null;
   decided_at?: string | null;
+};
+type ProfileView = {
+  id: string;
+  pseudo: string;
+  city: string | null;
+  photo: string | null;
+  viewed_at: string;
 };
 export type Data = {
   account: Account | null;
@@ -105,6 +114,7 @@ type ProfileDraft = {
   xHandle: string;
   snapchatHandle: string;
   instagramHandle: string;
+  facebookHandle: string;
   identity: string;
   identityConsent: boolean;
   healthPreference: string;
@@ -252,6 +262,7 @@ export default function PulseApp({
   const [reportReason, setReportReason] = useState("");
   const [closedReports, setClosedReports] = useState<ClosedMatchMessage[] | null>(null);
   const [loadingClosedReports, setLoadingClosedReports] = useState(false);
+  const [profileViews, setProfileViews] = useState<ProfileView[]>([]);
   const [selectedChat, setSelectedChat] = useState<string | null>(null);
   const [selectedMatch, setSelectedMatch] = useState<string | null>(null);
   const [selectedProfile, setSelectedProfile] = useState<string | null>(null);
@@ -273,6 +284,7 @@ export default function PulseApp({
     xHandle: previewFixture?.account?.xHandle ?? "",
     snapchatHandle: previewFixture?.account?.snapchatHandle ?? "",
     instagramHandle: previewFixture?.account?.instagramHandle ?? "",
+    facebookHandle: previewFixture?.account?.facebookHandle ?? "",
     identity: previewFixture?.account?.identity ?? "",
     identityConsent: previewFixture?.account?.identityConsent ?? false,
     healthPreference: previewFixture?.account?.healthPreference ?? "",
@@ -322,6 +334,7 @@ export default function PulseApp({
           xHandle: account.xHandle ?? "",
           snapchatHandle: account.snapchatHandle ?? "",
           instagramHandle: account.instagramHandle ?? "",
+          facebookHandle: account.facebookHandle ?? "",
           identity: account.identity ?? "",
           identityConsent: account.identityConsent ?? false,
           healthPreference: account.healthPreference ?? "",
@@ -342,6 +355,11 @@ export default function PulseApp({
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
   }, [load]);
+  useEffect(() => {
+    if (preview || !data.account) return;
+    if (tab !== "profile") return;
+    void loadProfileViews();
+  }, [tab, data.account?.id, preview]);
   useEffect(() => {
     if (preview) return;
     if (loading || busy || !data.account?.id || selectedChat || selectedMatch ||
@@ -471,6 +489,7 @@ export default function PulseApp({
     ["X", profilePerson?.xHandle],
     ["Snapchat", profilePerson?.snapchatHandle],
     ["Instagram", profilePerson?.instagramHandle],
+    ["Facebook", profilePerson?.facebookHandle],
   ].filter(([, handle]) => handle);
   const canChat =
     selectedMatch !== null
@@ -747,6 +766,20 @@ export default function PulseApp({
       setError("Impossible de charger les messages à signaler. Réessaie.");
     } finally {
       setLoadingClosedReports(false);
+    }
+  };
+  const loadProfileViews = async () => {
+    if (preview) {
+      setProfileViews([]);
+      return;
+    }
+    try {
+      const response = await fetch("/api/pulse?viewed-me=1", { cache: "no-store" });
+      if (!response.ok) throw new Error("Chargement impossible");
+      const result = (await response.json()) as { views: ProfileView[] };
+      setProfileViews(result.views ?? []);
+    } catch {
+      setError("Impossible de charger les vues de profil.");
     }
   };
   const onReport = async (event: FormEvent) => {
@@ -1465,6 +1498,23 @@ export default function PulseApp({
                     )}
                   </div>
                 </div>
+                <section className="profile-views" aria-labelledby="profile-views-title">
+                  <h3 id="profile-views-title">Qui a vu mon profil</h3>
+                  {profileViews.length ? (
+                    <ul>
+                      {profileViews.map((view) => (
+                        <li key={view.id + view.viewed_at}>
+                          {view.photo && <img src={view.photo} alt="" width={32} height={32} />}
+                          <strong>{view.pseudo}</strong>
+                          {view.city && <span> · {view.city}</span>}
+                          <small> · {view.viewed_at}</small>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="app-empty">Personne n’a encore vu ton profil.</p>
+                  )}
+                </section>
                 <form className="form-grid" onSubmit={onProfile}>
                   <label className="field">
                     Pseudo
@@ -1558,6 +1608,7 @@ export default function PulseApp({
                       ["xHandle", "X"],
                       ["snapchatHandle", "Snapchat"],
                       ["instagramHandle", "Instagram"],
+                      ["facebookHandle", "Facebook"],
                     ] as const).map(([key, network]) => (
                       <label className="field" key={key}>
                         Pseudo {network} (facultatif)
@@ -2011,6 +2062,9 @@ export default function PulseApp({
                     <p>
                       <MapPin size={15} aria-hidden="true" /> {profilePerson.city}
                     </p>
+                  )}
+                  {profilePerson.distance != null && (
+                    <p>À {profilePerson.distance} km</p>
                   )}
                 </div>
               </header>

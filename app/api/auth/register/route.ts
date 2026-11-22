@@ -65,10 +65,10 @@ async function endpoint(request: Request) {
   const passwordHash = await hashPassword(password);
   try {
     await env.DB.prepare(
-      `INSERT INTO members (id,email,password_hash,pseudo,birthdate,city,bio,consent_at,joined_at,show_age,x_handle,snapchat_handle,instagram_handle)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO members (id,email,password_hash,pseudo,birthdate,city,bio,consent_at,joined_at,show_age,x_handle,snapchat_handle,instagram_handle,facebook_handle)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     )
-      .bind(id, email, passwordHash, pseudo, birthdate, city, "", now, now, 1, "", "", "")
+      .bind(id, email, passwordHash, pseudo, birthdate, city, "", now, now, 1, "", "", "", "")
       .run();
   } catch (error) {
     return Response.json({ error: "Ce pseudo est déjà pris." }, { status: 409, headers: responseHeaders });

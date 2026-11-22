@@ -24,6 +24,7 @@ export const members = sqliteTable(
     x_handle: text().notNull().default(""),
     snapchat_handle: text().notNull().default(""),
     instagram_handle: text().notNull().default(""),
+    facebook_handle: text().notNull().default(""),
     identity: text(),
     identity_consent_at: text(),
     health_preference: text(),
@@ -278,5 +279,23 @@ export const albumPhotos = sqliteTable(
   },
   (t) => [
     index("album_photos_album").on(t.album_id),
+  ],
+);
+
+
+export const profileViews = sqliteTable(
+  "profile_views",
+  {
+    viewer_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    viewed_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    viewed_at: text().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.viewer_id, t.viewed_id] }),
+    index("profile_views_viewed").on(t.viewed_id, t.viewed_at),
   ],
 );

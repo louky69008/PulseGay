@@ -27,11 +27,12 @@ export type DiscoveryMember = {
   xHandle?: string | null;
   snapchatHandle?: string | null;
   instagramHandle?: string | null;
+  facebookHandle?: string | null;
   identity?: string | null;
   healthPreference?: string | null;
   tags?: string[];
+  distance?: number | null;
 };
-
 type Filter = "all" | "online" | "nearby" | "new";
 const filters: { id: Filter; label: string }[] = [
   { id: "all", label: "Découvrir" },
@@ -122,6 +123,7 @@ export function Discovery({
     ["X", person?.xHandle],
     ["Snapchat", person?.snapchatHandle],
     ["Instagram", person?.instagramHandle],
+    ["Facebook", person?.facebookHandle],
   ].filter(([, handle]) => handle);
 
   useEffect(() => {
@@ -375,7 +377,7 @@ export function Discovery({
               <div className="discovery-profile-title">
                 <h2 id="discovery-profile-name">{person.pseudo}{person.age != null ? `, ${person.age} ans` : ""}</h2>
                 {person.city && <p><MapPin size={15} aria-hidden="true" /> {person.city}</p>}
-              </div>
+                {person.distance != null && <p>À {person.distance} km</p>}              </div>
             </header>
             <div className="discovery-profile-info">
               <h3>À propos</h3>

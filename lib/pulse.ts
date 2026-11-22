@@ -188,7 +188,7 @@ export async function handlePulse(
 
   try {
     const account = await query(
-      "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.role,m.joined_at,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
+      "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.facebook_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.role,m.joined_at,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
       viewerId,
     ).first();
     const url = new URL(request.url);
@@ -207,6 +207,7 @@ export async function handlePulse(
       const xHandle = socialHandle(data, "xHandle", "Le pseudo X", account?.x_handle);
       const snapchatHandle = socialHandle(data, "snapchatHandle", "Le pseudo Snapchat", account?.snapchat_handle);
       const instagramHandle = socialHandle(data, "instagramHandle", "Le pseudo Instagram", account?.instagram_handle);
+      const facebookHandle = socialHandle(data, "facebookHandle", "Le pseudo Facebook", account?.facebook_handle);
       const identity = sensitiveChoice(data, "identity", "identityConsent", "L’identité", IDENTITY_OPTIONS, account?.identity, account?.identity_consent_at, now);
       const health = sensitiveChoice(data, "healthPreference", "healthConsent", "La préférence de santé", HEALTH_OPTIONS, account?.health_preference, account?.health_consent_at, now);
       const tags = data.tags === undefined
@@ -235,13 +236,13 @@ export async function handlePulse(
         fail(422, "La date de naissance ne peut pas être modifiée ici.");
       const updated = await query(
         `
-        INSERT INTO members (id,pseudo,birthdate,city,bio,consent_at,joined_at,show_age,x_handle,snapchat_handle,instagram_handle,identity,identity_consent_at,health_preference,health_consent_at,tags)
-        SELECT ?1,?2,?3,?4,?5,?6,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15 WHERE NOT EXISTS
+        INSERT INTO members (id,pseudo,birthdate,city,bio,consent_at,joined_at,show_age,x_handle,snapchat_handle,instagram_handle,facebook_handle,identity,identity_consent_at,health_preference,health_consent_at,tags)
+        SELECT ?1,?2,?3,?4,?5,?6,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16 WHERE NOT EXISTS
           (SELECT 1 FROM members WHERE lower(pseudo) = lower(?2) AND id <> ?1)
         ON CONFLICT(id) DO UPDATE SET pseudo=excluded.pseudo, city=excluded.city,
           bio=excluded.bio, show_age=excluded.show_age,
           x_handle=excluded.x_handle, snapchat_handle=excluded.snapchat_handle,
-          instagram_handle=excluded.instagram_handle,
+          instagram_handle=excluded.instagram_handle, facebook_handle=excluded.facebook_handle,
           identity=excluded.identity, identity_consent_at=excluded.identity_consent_at,
           health_preference=excluded.health_preference, health_consent_at=excluded.health_consent_at,
           tags=excluded.tags
@@ -256,6 +257,7 @@ export async function handlePulse(
         xHandle,
         snapchatHandle,
         instagramHandle,
+        facebookHandle,
         identity.value,
         identity.consentAt,
         health.value,
@@ -282,7 +284,7 @@ export async function handlePulse(
     if (!data && url.searchParams.has("member")) {
       const id = url.searchParams.get("member")!;
       const target = await query(
-        `SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.last_seen_at,
+        `SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.facebook_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.last_seen_at,
           EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo
          FROM members m WHERE m.id=?2 AND m.id<>?1 AND m.consent_at IS NOT NULL
            AND ${noBlock("m.id")}`,
@@ -291,14 +293,45 @@ export async function handlePulse(
       ).first();
       if (!target || ageOf(String(target.birthdate)) < 18)
         fail(404, "Ce membre n’existe pas ou n’est plus disponible.");
+      // Record profile view
+      await query(
+        `INSERT INTO profile_views (viewer_id, viewed_id, viewed_at) VALUES (?, ?, ?)
+         ON CONFLICT(viewer_id, viewed_id) DO UPDATE SET viewed_at = excluded.viewed_at`,
+        viewerId,
+        id,
+        now,
+      ).run();
+      // Distance
+      const viewerLoc = await query(
+        "SELECT latitude, longitude FROM member_locations WHERE member_id = ?",
+        viewerId,
+      ).first<{ latitude: number; longitude: number }>();
+      const targetLoc = await query(
+        "SELECT latitude, longitude FROM member_locations WHERE member_id = ?",
+        id,
+      ).first<{ latitude: number; longitude: number }>();
+      let distance: number | null = null;
+      if (viewerLoc && targetLoc) {
+        const lat1 = viewerLoc.latitude / 1e6;
+        const lon1 = viewerLoc.longitude / 1e6;
+        const lat2 = targetLoc.latitude / 1e6;
+        const lon2 = targetLoc.longitude / 1e6;
+        const R = 6371;
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+        distance = Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+      }
       return json({
         member: {
           ...memberView(target),
           xHandle: String(target.x_handle),
           snapchatHandle: String(target.snapchat_handle),
           instagramHandle: String(target.instagram_handle),
+          facebookHandle: String(target.facebook_handle ?? ""),
           identity: target.identity_consent_at ? String(target.identity ?? "") : "",
           healthPreference: target.health_consent_at ? String(target.health_preference ?? "") : "",
+          distance,
         },
       });
     }
@@ -386,6 +419,24 @@ export async function handlePulse(
         viewerId,
       );
       return json({ reportable });
+    }
+
+    if (!data && url.searchParams.get("viewed-me") === "1") {
+      const views = await list(
+        `SELECT pv.viewer_id, m.pseudo, m.city, pv.viewed_at,
+          EXISTS(SELECT 1 FROM portraits p WHERE p.member_id = m.id) AS has_photo
+         FROM profile_views pv JOIN members m ON m.id = pv.viewer_id
+         WHERE pv.viewed_id = ?1
+         ORDER BY pv.viewed_at DESC LIMIT 50`,
+        viewerId,
+      );
+      return json({ views: views.map((v) => ({
+        id: v.viewer_id,
+        pseudo: v.pseudo,
+        city: v.city,
+        photo: v.has_photo ? `/api/portrait?id=${encodeURIComponent(String(v.viewer_id))}` : null,
+        viewed_at: v.viewed_at,
+      })) });
     }
 
     if (!data && url.searchParams.has("export")) {
@@ -526,6 +577,7 @@ export async function handlePulse(
           xHandle: String(account.x_handle),
           snapchatHandle: String(account.snapchat_handle),
           instagramHandle: String(account.instagram_handle),
+          facebookHandle: String(account.facebook_handle),
           identity: String(account.identity ?? ""),
           identityConsent: Boolean(account.identity_consent_at),
           healthPreference: String(account.health_preference ?? ""),
