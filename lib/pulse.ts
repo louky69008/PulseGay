@@ -128,10 +128,10 @@ function memberView(row: Row) {
 
 async function payload(request: Request): Promise<Body> {
   if (request.headers.get("Origin") !== new URL(request.url).origin) {
-    fail(403, "Cette action doit être lancée depuis PulseGay.");
+    fail(403, "Cette action doit être effectuée depuis le site PulseGay.");
   }
   if (!request.headers.get("Content-Type")?.startsWith("application/json")) {
-    fail(415, "Format de données invalide.");
+    fail(415, "Le format des données est invalide.");
   }
   const raw = await request.text();
   if (raw.length > 20_000) fail(413, "La demande est trop volumineuse.");
@@ -170,7 +170,7 @@ export async function handlePulse(
       viewerId,
       id,
     ).first();
-    if (!thread) fail(404, "Discussion introuvable.");
+    if (!thread) fail(404, "Cette discussion n’existe pas ou vous n’y avez pas accès.");
     return thread;
   };
 
@@ -183,7 +183,7 @@ export async function handlePulse(
       viewerId,
       id,
     ).first();
-    if (!peer) fail(404, "Discussion introuvable.");
+    if (!peer) fail(404, "Cette discussion n’existe pas ou vous n’y avez pas accès.");
   };
 
   try {
@@ -290,7 +290,7 @@ export async function handlePulse(
         id,
       ).first();
       if (!target || ageOf(String(target.birthdate)) < 18)
-        fail(404, "Membre introuvable.");
+        fail(404, "Ce membre n’existe pas ou n’est plus disponible.");
       return json({
         member: {
           ...memberView(target),
@@ -519,11 +519,11 @@ export async function handlePulse(
       const start = new Date(dateInput);
       const capacity = Number(data.capacity);
       const address = value(data, "address", "Le lieu de rendez-vous", 240, 0);
-      if (!categories.includes(category)) fail(422, "Type de chill inconnu.");
+      if (!categories.includes(category)) fail(422, "Ce type de chill n’est pas reconnu.");
       if (!Number.isFinite(+start) || start <= new Date(now))
-        fail(422, "Choisis une date future.");
+        fail(422, "La date doit être dans le futur.");
       if (!Number.isInteger(capacity) || capacity < 1 || capacity > 150)
-        fail(422, "Prévois entre 1 et 150 places.");
+        fail(422, "Le nombre de places doit être entre 1 et 150.");
       const id = crypto.randomUUID();
       await db.batch([
         query(
@@ -550,7 +550,7 @@ export async function handlePulse(
 
     if (data.action === "delete") {
       if (data.confirm !== "SUPPRIMER")
-        fail(422, "Saisis SUPPRIMER pour confirmer.");
+        fail(422, "Tapez SUPPRIMER pour confirmer.");
       await query("DELETE FROM members WHERE id=?", viewerId).run();
       return json({ ok: true });
     }
@@ -558,7 +558,7 @@ export async function handlePulse(
     const id = value(data, "id", "L’identifiant", 256);
     switch (data.action) {
       case "like": {
-        if (typeof data.liked !== "boolean") fail(422, "Choix invalide.");
+        if (typeof data.liked !== "boolean") fail(422, "Ce choix n’est pas valide.");
         if (data.liked) {
           const result = await query(
             `INSERT INTO likes (author_id,target_id)
@@ -576,7 +576,7 @@ export async function handlePulse(
               id,
             ).first())
           )
-            fail(404, "Membre indisponible.");
+            fail(404, "Ce membre n’est plus disponible.");
         } else {
           await query(
             "DELETE FROM likes WHERE author_id=? AND target_id=?",
@@ -603,15 +603,15 @@ export async function handlePulse(
           now,
         ).run();
         if (!result.meta.changes)
-          fail(409, "Candidature déjà envoyée ou chill indisponible.");
+          fail(409, "Vous avez déjà candidaté ou ce chill n’est plus disponible.");
         break;
       }
       case "decide": {
         const status = data.status;
         if (status !== "accepted" && status !== "rejected")
-          fail(422, "Décision invalide.");
+          fail(422, "Cette décision n’est pas valide.");
         const thread = await chat(id);
-        if (thread.owner_id !== viewerId) fail(404, "Candidature introuvable.");
+        if (thread.owner_id !== viewerId) fail(404, "Cette candidature n’existe pas.");
         const result = await query(
           `
           UPDATE applications SET status=?3,decided_at=?4 WHERE id=?2 AND status='pending'
@@ -640,12 +640,12 @@ export async function handlePulse(
           viewerId,
         ).run();
         if (!result.meta.changes)
-          fail(404, "Chill introuvable ou déjà annulé.");
+          fail(404, "Ce chill n’existe pas ou a été annulé.");
         break;
       }
       case "send": {
         const kind = typeof data.kind === "string" ? data.kind : "text";
-        if (!["text", "position"].includes(kind)) fail(422, "Type de message invalide.");
+        if (!["text", "position"].includes(kind)) fail(422, "Ce type de message n’est pas reconnu.");
         const body = kind === "text" ? value(data, "body", "Le message", 2000) : "";
         const metadata = kind === "position" ? JSON.stringify(data.metadata ?? {}) : null;
         const thread = await chat(id);
@@ -672,7 +672,7 @@ export async function handlePulse(
       }
       case "send-match": {
         const kind = typeof data.kind === "string" ? data.kind : "text";
-        if (!["text", "position"].includes(kind)) fail(422, "Type de message invalide.");
+        if (!["text", "position"].includes(kind)) fail(422, "Ce type de message n’est pas reconnu.");
         const body = kind === "text" ? value(data, "body", "Le message", 2000) : "";
         const metadata = kind === "position" ? JSON.stringify(data.metadata ?? {}) : null;
         const result = await query(
@@ -690,7 +690,7 @@ export async function handlePulse(
           kind,
           metadata,
         ).run();
-        if (!result.meta.changes) fail(404, "Discussion introuvable.");
+        if (!result.meta.changes) fail(404, "Cette discussion n’existe pas ou vous n’y avez pas accès.");
         break;
       }
       case "block": {
@@ -703,7 +703,7 @@ export async function handlePulse(
           id,
         ).run();
         if (!result.meta.changes)
-          fail(409, "Membre indisponible ou déjà bloqué.");
+          fail(409, "Ce membre n’est plus disponible ou est déjà bloqué.");
         break;
       }
       case "report": {
@@ -722,11 +722,11 @@ export async function handlePulse(
               viewerId,
               id,
             ).first();
-            if (!matchMessage) fail(404, "Message introuvable.");
+            if (!matchMessage) fail(404, "Ce message n’existe pas.");
           }
         } else if (kind === "member") {
           if (!(await query("SELECT id FROM members WHERE id=?", id).first()))
-            fail(404, "Membre introuvable.");
+            fail(404, "Ce membre n’existe pas ou n’est plus disponible.");
         } else if (kind === "chill") {
           if (
             !(await query(
@@ -767,6 +767,6 @@ export async function handlePulse(
       "PulseGay: échec de la requête D1",
       error instanceof Error ? error.name : "Unknown",
     );
-    return json({ error: "Cette action est momentanément indisponible." }, 500);
+    return json({ error: "Cette action est momentanément indisponible. Réessayez." }, 500);
   }
 }

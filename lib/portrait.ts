@@ -202,7 +202,7 @@ export async function handlePortrait(
     if (request.method !== "PUT" && request.method !== "DELETE")
       return error("Méthode invalide.", 405);
     if (request.headers.get("Origin") !== new URL(request.url).origin)
-      return error("Cette action doit être lancée depuis PulseGay.", 403);
+      return error("Cette action doit être effectuée depuis le site PulseGay.", 403);
     if (request.method === "DELETE") {
       await query("DELETE FROM portraits WHERE member_id=?", viewerId).run();
       return Response.json({ ok: true }, { headers });

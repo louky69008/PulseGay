@@ -39,7 +39,7 @@ export async function handleMemberMap(
 
     if (request.method === "POST") {
       if (request.headers.get("Origin") !== new URL(request.url).origin)
-        return result({ error: "Cette action doit être lancée depuis PulseGay." }, 403);
+        return result({ error: "Cette action doit être effectuée depuis le site PulseGay." }, 403);
       if (!request.headers.get("Content-Type")?.startsWith("application/json"))
         return result({ error: "Format de données invalide." }, 415);
       const raw = await request.text();

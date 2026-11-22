@@ -331,7 +331,7 @@ export default function PulseApp({
   }, [loading, busy, data.account?.id, selectedChat, selectedMatch, tab, load, preview]);
   const act = async (payload: Record<string, unknown>, success: string) => {
     if (preview) {
-      setFlash("Aperçu de démonstration. Cette action n’enregistre aucune donnée.");
+      setFlash("Mode aperçu : cette action ne sauvegarde aucune donnée.");
       if (payload.action === "like" && typeof payload.id === "string") {
         setData((current) => ({
           ...current,
@@ -351,12 +351,12 @@ export default function PulseApp({
         body: JSON.stringify(payload),
       });
       const json = (await response.json()) as ApiResponse;
-      if (!response.ok) throw new Error(json.error || "Cette action a échoué.");
+      if (!response.ok) throw new Error(json.error || "Cette action n’a pas pu être effectuée. Réessayez.");
       setFlash(success);
       await load();
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Cette action a échoué.");
+      setError(e instanceof Error ? e.message : "Cette action n’a pas pu être effectuée. Réessayez.");
       return false;
     } finally {
       setBusy(false);
@@ -572,7 +572,7 @@ export default function PulseApp({
     const session = chatSession.current;
     const ok = await act(
       { action: selectedMatch ? "send-match" : "send", id: chatId, body },
-      "Message envoyé.",
+      "Message envoyé avec succès.",
     );
     if (session !== chatSession.current) return;
     if (ok) {
@@ -606,7 +606,7 @@ export default function PulseApp({
       const session = chatSession.current;
       const ok = await act(
         { action: selectedMatch ? "send-match" : "send", id: chatId, body: "", kind: "position", metadata },
-        "Position envoyée.",
+        "Position partagée avec succès.",
       );
       if (session !== chatSession.current) return;
       if (ok) setChatRevision((revision) => revision + 1);
@@ -895,7 +895,7 @@ export default function PulseApp({
                                     if (window.confirm("Annuler ce chill ?"))
                                       void act(
                                         { action: "cancel", id: chill.id },
-                                        "Chill annulé.",
+                                        "Chill annulé avec succès.",
                                       );
                                   }}
                                 >
