@@ -17,7 +17,7 @@ export default async function Espace({
   searchParams: Promise<{ onglet?: string | string[] }>;
 }) {
   const { onglet } = await searchParams;
-  const initialTab = onglet === "decouvrir" ? "members" : onglet === "profil" ? "profile" : undefined;
+  const initialTab = onglet === "decouvrir" || onglet === "profils" ? "members" : onglet === "profil" ? "profile" : undefined;
   const user = await requireChatGPTUser(initialTab ? `/espace?onglet=${onglet}` : "/espace");
   const preview = isSiteDesigner(user.email, env.PULSEGAY_OWNER_EMAIL);
   return (

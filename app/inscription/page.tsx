@@ -31,7 +31,7 @@ export default function InscriptionPage() {
         setError(data.error ?? "Inscription impossible.");
         return;
       }
-      router.push("/espace");
+      router.push("/espace?onglet=profils");
       router.refresh();
     } catch {
       setError("Inscription impossible.");

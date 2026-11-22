@@ -24,7 +24,7 @@ export default function ConnexionPage() {
         setError(data.error ?? "Connexion impossible.");
         return;
       }
-      router.push("/espace");
+      router.push("/espace?onglet=profils");
       router.refresh();
     } catch {
       setError("Connexion impossible.");

@@ -163,14 +163,14 @@ const tabs: [Tab, string][] = [
   ["discover", "Accueil"],
   ["requests", "Mes chills"],
   ["messages", "Messages"],
-  ["members", "Découvrir"],
+  ["members", "Les profils en ligne"],
   ["likes", "Likes"],
   ["profile", "Profil"],
   ["notifications", "Notifications"],
 ];
 const mobileTabs = [
   ["discover", "Accueil", Home],
-  ["members", "Découvrir", Search],
+  ["members", "Les profils en ligne", Search],
   ["likes", "Likes", Heart],
   ["messages", "Messages", MessageSquare],
   ["profile", "Profil", UserRound],
