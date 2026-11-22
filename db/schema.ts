@@ -210,3 +210,18 @@ export const reports = sqliteTable(
     uniqueIndex("one_report_per_target").on(t.author_id, t.kind, t.target_id),
   ],
 );
+
+
+export const appSettings = sqliteTable(
+  "app_settings",
+  {
+    key: text().primaryKey(),
+    value: text().notNull(),
+    approved: integer().notNull().default(0),
+    updated_at: text().notNull(),
+    updated_by: text().references(() => members.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    check("app_setting_approved", sql`${t.approved} IN (0,1)`),
+  ],
+);

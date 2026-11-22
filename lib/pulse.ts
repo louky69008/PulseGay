@@ -8,7 +8,7 @@ type Statement = {
   all<T = Row>(): Promise<{ results: T[] }>;
   run(): Promise<{ meta: { changes: number } }>;
 };
-type Database = {
+export type Database = {
   prepare(query: string): Statement;
   batch(statements: Statement[]): Promise<unknown>;
 };
