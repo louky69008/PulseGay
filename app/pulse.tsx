@@ -28,6 +28,7 @@ type Account = {
   healthPreference?: string;
   healthConsent?: boolean;
   photo?: string | null;
+  tags?: string[];
 };
 type Chill = {
   id: string;
@@ -107,6 +108,7 @@ type ProfileDraft = {
   identityConsent: boolean;
   healthPreference: string;
   healthConsent: boolean;
+  tags: string[];
 };
 type Tab =
   | "discover"
@@ -146,6 +148,30 @@ const categories = [
   { value: "soiree", label: "Soirée en appartement" },
   { value: "rassemblement", label: "Rassemblement" },
 ];
+const predefinedPhrases = [
+  "Salut !",
+  "On se retrouve où ?",
+  "Tu es libre ce soir ?",
+  "Merci !",
+  "À bientôt !",
+] as const;
+const PROFILE_TAGS = [
+  "sportif",
+  "culturel",
+  "fêtard",
+  "gastronome",
+  "voyageur",
+  "cinéphile",
+  "musicien",
+  "lecteur",
+  "aventurier",
+  "calme",
+  "sociable",
+  "créatif",
+  "romantique",
+  "geek",
+  "nature",
+] as const;
 const categoryLabel = (value: string) =>
   categories.find((c) => c.value === value)?.label ?? value;
 function formatDate(value: string, timeZone?: string) {
@@ -241,6 +267,7 @@ export default function PulseApp({
     identityConsent: previewFixture?.account?.identityConsent ?? false,
     healthPreference: previewFixture?.account?.healthPreference ?? "",
     healthConsent: previewFixture?.account?.healthConsent ?? false,
+    tags: previewFixture?.account?.tags ?? [],
   });
   const [create, setCreate] = useState({
     title: "",
@@ -289,6 +316,7 @@ export default function PulseApp({
           identityConsent: account.identityConsent ?? false,
           healthPreference: account.healthPreference ?? "",
           healthConsent: account.healthConsent ?? false,
+           tags: account.tags ?? [],
         }));
         setCreate((c) => ({ ...c, city: c.city || account.city || "" }));
       }
@@ -554,16 +582,15 @@ export default function PulseApp({
       setApplyNote("");
     }
   };
-  const onSend = async (event: FormEvent) => {
-    event.preventDefault();
-    const body = chatBody.trim();
+  const sendMessage = async (body: string) => {
+    const trimmed = body.trim();
     const chatId = selectedMatch ?? selectedChat;
-    if (!chatId || !body || !canChat) return;
+    if (!chatId || !trimmed || !canChat) return;
     if (preview) {
       setMessages((previous) => [...previous, {
         id: crypto.randomUUID(),
         sender_id: previewFixture!.account!.id,
-        body,
+        body: trimmed,
         created_at: new Date().toISOString(),
       }]);
       setChatBody("");
@@ -571,7 +598,7 @@ export default function PulseApp({
     }
     const session = chatSession.current;
     const ok = await act(
-      { action: selectedMatch ? "send-match" : "send", id: chatId, body },
+      { action: selectedMatch ? "send-match" : "send", id: chatId, body: trimmed },
       "Message envoyé avec succès.",
     );
     if (session !== chatSession.current) return;
@@ -582,6 +609,10 @@ export default function PulseApp({
       closeChat();
       void load(false);
     }
+  };
+  const onSend = async (event: FormEvent) => {
+    event.preventDefault();
+    await sendMessage(chatBody);
   };
   const onSendPosition = async () => {
     const chatId = selectedMatch ?? selectedChat;
@@ -1453,6 +1484,29 @@ export default function PulseApp({
                       </label>
                     ))}
                   </fieldset>
+                  <fieldset className="profile-section field-full">
+                    <legend>Tags</legend>
+                    <p>Coche les tags qui te décrivent le mieux.</p>
+                    <div className="tag-grid">
+                      {PROFILE_TAGS.map((tag) => (
+                        <label className="consent-label" key={tag}>
+                          <input
+                            type="checkbox"
+                            checked={profile.tags.includes(tag)}
+                            onChange={(event) =>
+                              setProfile({
+                                ...profile,
+                                tags: event.target.checked
+                                  ? [...profile.tags, tag]
+                                  : profile.tags.filter((t) => t !== tag),
+                              })
+                            }
+                          />
+                          <span>{tag}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
                   <div className="form-actions field-full">
                     <button
                       className="button button-gradient"
@@ -1674,6 +1728,23 @@ export default function PulseApp({
                     )}
                   </div>
                   <form className="chat-send" onSubmit={onSend}>
+                    <select
+                      aria-label="Phrases prédéfinies"
+                      defaultValue=""
+                      disabled={busy || !canChat}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        if (value) void sendMessage(value);
+                        e.currentTarget.value = "";
+                      }}
+                    >
+                      <option value="">Phrases prédéfinies…</option>
+                      {predefinedPhrases.map((phrase) => (
+                        <option key={phrase} value={phrase}>
+                          {phrase}
+                        </option>
+                      ))}
+                    </select>
                     <input
                       aria-label="Votre message"
                       maxLength={1000}
@@ -1836,6 +1907,29 @@ function Onboarding({
             .
           </span>
         </label>
+        <fieldset className="profile-section field-full">
+          <legend>Tags</legend>
+          <p>Coche les tags qui te décrivent le mieux.</p>
+          <div className="tag-grid">
+            {PROFILE_TAGS.map((tag) => (
+              <label className="consent-label" key={tag}>
+                <input
+                  type="checkbox"
+                  checked={profile.tags.includes(tag)}
+                  onChange={(event) =>
+                    setProfile({
+                      ...profile,
+                      tags: event.target.checked
+                        ? [...profile.tags, tag]
+                        : profile.tags.filter((t) => t !== tag),
+                    })
+                  }
+                />
+                <span>{tag}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <div className="form-actions field-full">
           <button
             className="button button-gradient"
