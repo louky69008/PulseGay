@@ -43,6 +43,15 @@ function json(data: unknown, status = 200, headers = {}) {
   });
 }
 
+function isUrl(value: string) {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function value(data: Body, key: string, label: string, max: number, min = 1) {
   const raw = data[key] ?? "";
   if (typeof raw !== "string") fail(422, `${label} est invalide.`);
@@ -353,6 +362,12 @@ export async function handlePulse(
             ...messageIds,
           )
         : [];
+      const voiceAttachments = messageIds.length
+        ? await list(
+            `SELECT id, message_id, content_type FROM voice_messages WHERE message_id IN (${messageIds.map(() => "?").join(",")})`,
+            ...messageIds,
+          )
+        : [];
       const attachmentMap = new Map<string, { id: string; url: string; content_type: string }[]>();
       for (const a of attachments) {
         const mid = String(a.message_id);
@@ -360,6 +375,15 @@ export async function handlePulse(
         attachmentMap.get(mid)!.push({
           id: String(a.id),
           url: `/api/chat-attachment?id=${encodeURIComponent(String(a.id))}`,
+          content_type: String(a.content_type),
+        });
+      }
+      for (const a of voiceAttachments) {
+        const mid = String(a.message_id);
+        if (!attachmentMap.has(mid)) attachmentMap.set(mid, []);
+        attachmentMap.get(mid)!.push({
+          id: String(a.id),
+          url: `/api/voice-message?id=${encodeURIComponent(String(a.id))}`,
           content_type: String(a.content_type),
         });
       }
@@ -387,6 +411,12 @@ export async function handlePulse(
             ...messageIds,
           )
         : [];
+      const voiceAttachments = messageIds.length
+        ? await list(
+            `SELECT id, match_message_id, content_type FROM voice_messages WHERE match_message_id IN (${messageIds.map(() => "?").join(",")})`,
+            ...messageIds,
+          )
+        : [];
       const attachmentMap = new Map<string, { id: string; url: string; content_type: string }[]>();
       for (const a of attachments) {
         const mid = String(a.match_message_id);
@@ -394,6 +424,15 @@ export async function handlePulse(
         attachmentMap.get(mid)!.push({
           id: String(a.id),
           url: `/api/chat-attachment?id=${encodeURIComponent(String(a.id))}`,
+          content_type: String(a.content_type),
+        });
+      }
+      for (const a of voiceAttachments) {
+        const mid = String(a.match_message_id);
+        if (!attachmentMap.has(mid)) attachmentMap.set(mid, []);
+        attachmentMap.get(mid)!.push({
+          id: String(a.id),
+          url: `/api/voice-message?id=${encodeURIComponent(String(a.id))}`,
           content_type: String(a.content_type),
         });
       }
@@ -740,12 +779,34 @@ export async function handlePulse(
       }
       case "send": {
         const kind = typeof data.kind === "string" ? data.kind : "text";
-        if (!["text", "position"].includes(kind)) fail(422, "Ce type de message n’est pas reconnu.");
-        const body = kind === "text" ? value(data, "body", "Le message", 2000) : "";
-        const metadata = kind === "position" ? JSON.stringify(data.metadata ?? {}) : null;
+        if (!["text", "position", "gif"].includes(kind)) fail(422, "Ce type de message n’est pas reconnu.");
+        let body = kind === "text" ? value(data, "body", "Le message", 2000) : "";
+        let metadata = kind === "position" ? JSON.stringify(data.metadata ?? {}) : null;
+        if (kind === "gif") {
+          const fromMeta =
+            data.metadata && typeof data.metadata === "object" && typeof (data.metadata as Record<string, unknown>).url === "string"
+              ? String((data.metadata as Record<string, unknown>).url).trim()
+              : "";
+          const fromUrl = typeof data.url === "string" ? data.url.trim() : "";
+          const fromBody = typeof data.body === "string" ? data.body.trim() : "";
+          const url = fromMeta || fromUrl || (isUrl(fromBody) ? fromBody : "");
+          if (!url || !isUrl(url)) fail(422, "L’URL du GIF est invalide.");
+          const metadataStyle = Boolean(fromMeta || fromUrl) || !isUrl(fromBody);
+          if (metadataStyle) {
+            body = "";
+            metadata = JSON.stringify({
+              url,
+              ...(typeof data.metadata === "object" && data.metadata ? (data.metadata as Record<string, unknown>) : {}),
+            });
+          } else {
+            body = url;
+            metadata = null;
+          }
+        }
         const thread = await chat(id);
         if (thread.cancelled_at || thread.status === "rejected")
           fail(409, "Cette discussion est fermée.");
+        const messageId = crypto.randomUUID();
         const result = await query(
           `
           INSERT INTO messages (id,application_id,sender_id,body,kind,metadata,created_at)
@@ -756,20 +817,42 @@ export async function handlePulse(
         `,
           viewerId,
           id,
-          crypto.randomUUID(),
+          messageId,
           body,
           now,
           kind,
           metadata,
         ).run();
         if (!result.meta.changes) fail(409, "Cette discussion est fermée.");
-        break;
+        return json({ ok: true, messageId });
       }
       case "send-match": {
         const kind = typeof data.kind === "string" ? data.kind : "text";
-        if (!["text", "position"].includes(kind)) fail(422, "Ce type de message n’est pas reconnu.");
-        const body = kind === "text" ? value(data, "body", "Le message", 2000) : "";
-        const metadata = kind === "position" ? JSON.stringify(data.metadata ?? {}) : null;
+        if (!["text", "position", "gif"].includes(kind)) fail(422, "Ce type de message n’est pas reconnu.");
+        let body = kind === "text" ? value(data, "body", "Le message", 2000) : "";
+        let metadata = kind === "position" ? JSON.stringify(data.metadata ?? {}) : null;
+        if (kind === "gif") {
+          const fromMeta =
+            data.metadata && typeof data.metadata === "object" && typeof (data.metadata as Record<string, unknown>).url === "string"
+              ? String((data.metadata as Record<string, unknown>).url).trim()
+              : "";
+          const fromUrl = typeof data.url === "string" ? data.url.trim() : "";
+          const fromBody = typeof data.body === "string" ? data.body.trim() : "";
+          const url = fromMeta || fromUrl || (isUrl(fromBody) ? fromBody : "");
+          if (!url || !isUrl(url)) fail(422, "L’URL du GIF est invalide.");
+          const metadataStyle = Boolean(fromMeta || fromUrl) || !isUrl(fromBody);
+          if (metadataStyle) {
+            body = "";
+            metadata = JSON.stringify({
+              url,
+              ...(typeof data.metadata === "object" && data.metadata ? (data.metadata as Record<string, unknown>) : {}),
+            });
+          } else {
+            body = url;
+            metadata = null;
+          }
+        }
+        const matchMessageId = crypto.randomUUID();
         const result = await query(
           `INSERT INTO match_messages (id,sender_id,recipient_id,body,kind,metadata,created_at)
            SELECT ?3,?1,m.id,?4,?6,?7,?5 FROM members m
@@ -779,14 +862,14 @@ export async function handlePulse(
              AND ${noBlock("m.id")}`,
           viewerId,
           id,
-          crypto.randomUUID(),
+          matchMessageId,
           body,
           now,
           kind,
           metadata,
         ).run();
         if (!result.meta.changes) fail(404, "Cette discussion n’existe pas ou vous n’y avez pas accès.");
-        break;
+        return json({ ok: true, messageId: matchMessageId });
       }
       case "block": {
         const result = await query(

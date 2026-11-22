@@ -200,6 +200,14 @@ function formatDate(value: string, timeZone: string = "Europe/Paris") {
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   return `${get("day")} ${get("month")} ${get("year")} à ${get("hour")}:${get("minute")}`;
 }
+function gifUrl(metadata?: string | null) {
+  try {
+    const value = JSON.parse(metadata || "{}") as { url?: unknown };
+    return typeof value.url === "string" ? value.url : "";
+  } catch {
+    return "";
+  }
+}
 function MemberAvatar({ person }: { person: { pseudo: string; photo?: string | null; photoOffset?: string; online?: boolean } }) {
   return (
     <span
@@ -274,6 +282,13 @@ export default function PulseApp({
   const [messages, setMessages] = useState<Message[]>([]);
   const [chatBody, setChatBody] = useState("");
   const [chatRevision, setChatRevision] = useState(0);
+  const [showGifPicker, setShowGifPicker] = useState(false);
+  const [gifQuery, setGifQuery] = useState("");
+  const [gifResults, setGifResults] = useState<{ id: string; description: string; url: string; preview: string }[]>([]);
+  const [gifLoading, setGifLoading] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
   const [profile, setProfile] = useState<ProfileDraft>({
     pseudo: previewFixture?.account?.pseudo ?? "",
     bio: previewFixture?.account?.bio ?? "",
@@ -719,6 +734,82 @@ export default function PulseApp({
     }
   };
 
+  const sendVoiceBlob = async (blob: Blob) => {
+    const chatId = selectedMatch ?? selectedChat;
+    if (!chatId || !canChat) return;
+    if (preview) {
+      setFlash("Aperçu de démonstration. Cette action n’enregistre aucune donnée.");
+      return;
+    }
+    try {
+      const response = await fetch("/api/pulse", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action: selectedMatch ? "send-match" : "send",
+          id: chatId,
+          body: "🎤 Message vocal",
+          kind: "text",
+        }),
+      });
+      const result = (await response.json()) as { messageId?: string; error?: string };
+      if (!response.ok || !result.messageId)
+        throw new Error(result.error || "Le message vocal n’a pas pu être envoyé.");
+      const formData = new FormData();
+      const extension = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
+      formData.append("file", blob, `voice.${extension}`);
+      if (selectedMatch) formData.append("match_message_id", result.messageId);
+      else formData.append("message_id", result.messageId);
+      const upload = await fetch("/api/voice-message", { method: "POST", body: formData });
+      if (!upload.ok) throw new Error("Le fichier audio n’a pas pu être enregistré.");
+      setFlash("Message vocal envoyé.");
+      await load(false);
+      setChatRevision((revision) => revision + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Le message vocal n’a pas pu être envoyé.");
+    }
+  };
+
+  const startRecording = async () => {
+    if (preview) {
+      setFlash("Aperçu de démonstration. Cette action n’enregistre aucune donnée.");
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      window.alert("L’enregistrement audio n’est pas disponible.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) chunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        stream.getTracks().forEach((track) => track.stop());
+        void sendVoiceBlob(blob);
+      };
+      recorder.start();
+      recorderRef.current = recorder;
+      setRecording(true);
+    } catch {
+      window.alert("Microphone refusé ou indisponible.");
+    }
+  };
+
+  const stopRecording = () => {
+    recorderRef.current?.stop();
+    recorderRef.current = null;
+    setRecording(false);
+  };
+
+  const toggleRecording = () => {
+    if (recording) stopRecording();
+    else void startRecording();
+  };
+
   const onSendPosition = async () => {
     const chatId = selectedMatch ?? selectedChat;
     if (!chatId || !canChat) return;
@@ -749,6 +840,48 @@ export default function PulseApp({
       else if (selectedMatch) closeChat();
     }, () => window.alert("Position refusée ou indisponible."));
   };
+  const loadGifs = async (search: string) => {
+    setGifLoading(true);
+    try {
+      const response = await fetch(`/api/gif?q=${encodeURIComponent(search)}`, { cache: "no-store" });
+      const data = (await response.json()) as { gifs?: typeof gifResults };
+      setGifResults(data.gifs ?? []);
+    } catch {
+      setGifResults([]);
+    } finally {
+      setGifLoading(false);
+    }
+  };
+  useEffect(() => {
+    if (!showGifPicker) return;
+    const timer = window.setTimeout(() => void loadGifs(gifQuery.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [showGifPicker, gifQuery]);
+  const onSendGif = async (url: string) => {
+    const chatId = selectedMatch ?? selectedChat;
+    if (!chatId || !canChat) return;
+    setShowGifPicker(false);
+    if (preview) {
+      setMessages((previous) => [...previous, {
+        id: crypto.randomUUID(),
+        sender_id: previewFixture!.account!.id,
+        body: "",
+        kind: "gif",
+        metadata: JSON.stringify({ url }),
+        created_at: new Date().toISOString(),
+      }]);
+      return;
+    }
+    const session = chatSession.current;
+    const ok = await act(
+      { action: selectedMatch ? "send-match" : "send", id: chatId, body: "", kind: "gif", metadata: { url } },
+      "GIF envoyé.",
+    );
+    if (session !== chatSession.current) return;
+    if (ok) setChatRevision((revision) => revision + 1);
+    else if (selectedMatch) closeChat();
+  };
+
   const loadClosedReports = async () => {
     if (preview) {
       setClosedReports([]);
@@ -1853,19 +1986,34 @@ export default function PulseApp({
                             >
                               📍 Position partagée
                             </a>
+                          ) : m.kind === "gif" && gifUrl(m.metadata) ? (
+                            <img
+                              className="chat-gif"
+                              src={gifUrl(m.metadata)}
+                              alt="GIF envoyé"
+                            />
                           ) : (
                             m.body
                           )}
                           {m.attachments && m.attachments.length > 0 && (
                             <div style={{ marginTop: "0.5rem" }}>
-                              {m.attachments.map((a) => (
-                                <img
-                                  key={a.id}
-                                  src={a.url}
-                                  alt="Photo"
-                                  style={{ maxWidth: "100%", borderRadius: "0.5rem", marginTop: "0.25rem" }}
-                                />
-                              ))}
+                              {m.attachments.map((a) =>
+                                String(a.content_type || "").startsWith("audio/") ? (
+                                  <audio
+                                    key={a.id}
+                                    controls
+                                    src={a.url}
+                                    style={{ maxWidth: "100%", marginTop: "0.25rem" }}
+                                  />
+                                ) : (
+                                  <img
+                                    key={a.id}
+                                    src={a.url}
+                                    alt="Photo"
+                                    style={{ maxWidth: "100%", borderRadius: "0.5rem", marginTop: "0.25rem" }}
+                                  />
+                                ),
+                              )}
                             </div>
                           )}
                           <small>{dateLabel(m.created_at)}</small>
@@ -1904,6 +2052,41 @@ export default function PulseApp({
                       <p className="app-empty">Aucun message pour le moment.</p>
                     )}
                   </div>
+                  {showGifPicker && (
+                    <div className="gif-picker">
+                      <div className="gif-picker-head">
+                        <input
+                          aria-label="Rechercher un GIF"
+                          value={gifQuery}
+                          onChange={(event) => setGifQuery(event.target.value)}
+                          placeholder="Chercher un GIF…"
+                        />
+                        <button type="button" onClick={() => setShowGifPicker(false)}>
+                          Fermer
+                        </button>
+                      </div>
+                      {gifLoading ? (
+                        <p className="app-empty">Chargement des GIF…</p>
+                      ) : gifResults.length ? (
+                        <div className="gif-grid">
+                          {gifResults.map((gif) => (
+                            <button
+                              key={gif.id}
+                              type="button"
+                              aria-label={gif.description}
+                              onClick={() => void onSendGif(gif.url)}
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element -- GIF preview is hosted by Tenor. */}
+                              <img src={gif.preview} alt={gif.description} loading="lazy" />
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="app-empty">Aucun GIF trouvé.</p>
+                      )}
+                      <small>GIF fournis par Tenor.</small>
+                    </div>
+                  )}
                   <form className="chat-send" onSubmit={onSend}>
                     <select
                       aria-label="Phrases prédéfinies"
@@ -1948,6 +2131,17 @@ export default function PulseApp({
                         }}
                       />
                     </label>
+                    <button type="button" disabled={busy} onClick={toggleRecording}>
+                      {recording ? "⏹️" : "🎤"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-expanded={showGifPicker}
+                      onClick={() => setShowGifPicker((open) => !open)}
+                    >
+                      GIF
+                    </button>
                   </form>
                 </div>
                 {!selectedMatch && selectedStatus === "accepted" && (

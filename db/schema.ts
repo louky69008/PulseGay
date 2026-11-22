@@ -299,3 +299,22 @@ export const profileViews = sqliteTable(
     index("profile_views_viewed").on(t.viewed_id, t.viewed_at),
   ],
 );
+
+export const voiceMessages = sqliteTable(
+  "voice_messages",
+  {
+    id: text().primaryKey(),
+    message_id: text().references(() => messages.id, { onDelete: "cascade" }),
+    match_message_id: text().references(() => matchMessages.id, { onDelete: "cascade" }),
+    sender_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    audio: blob({ mode: "buffer" }).notNull(),
+    content_type: text().notNull().default("audio/webm"),
+    created_at: text().notNull(),
+  },
+  (t) => [
+    index("voice_messages_message").on(t.message_id),
+    index("voice_messages_match").on(t.match_message_id),
+  ],
+);
