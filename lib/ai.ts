@@ -1,38 +1,45 @@
-const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent";
+const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
 
-async function getGeminiKey(): Promise<string | null> {
+async function getGeminiKeys(): Promise<string[]> {
+  let raw: string | null = null;
   try {
     const { env } = await import("cloudflare:workers");
     if ((env as Record<string, unknown>)?.GEMINI_API_KEY) {
-      return String((env as Record<string, unknown>).GEMINI_API_KEY);
+      raw = String((env as Record<string, unknown>).GEMINI_API_KEY);
     }
   } catch {
     // Not in worker context
   }
-  return process.env.GEMINI_API_KEY ?? null;
+  if (!raw) raw = process.env.GEMINI_API_KEY ?? null;
+  if (!raw) return [];
+  return raw.split(",").map((k) => k.trim()).filter(Boolean);
 }
 
 async function callGemini(prompt: string): Promise<string | null> {
-  const key = await getGeminiKey();
-  if (!key) return null;
+  const keys = await getGeminiKeys();
+  if (keys.length === 0) return null;
 
-  try {
-    const response = await fetch(`${GEMINI_API_URL}?key=${key}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.7, maxOutputTokens: 500 },
-      }),
-    });
-    if (!response.ok) return null;
-    const data = (await response.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? null;
-  } catch {
-    return null;
+  for (const key of keys) {
+    try {
+      const response = await fetch(`${GEMINI_API_URL}?key=${key}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.7, maxOutputTokens: 200 },
+        }),
+      });
+      if (!response.ok) continue;
+      const data = (await response.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (text) return text;
+    } catch {
+      continue;
+    }
   }
+  return null;
 }
 
 export async function generateChillDescription(title: string, city: string, ambiance: string): Promise<string | null> {
@@ -67,7 +74,7 @@ Réponds uniquement avec le message amélioré, sans explication.`;
 }
 
 export async function isAvailable(): Promise<boolean> {
-  const key = await getGeminiKey();
-  return key !== null;
+  const keys = await getGeminiKeys();
+  return keys.length > 0;
 }
 path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/lib/ai.ts"
