@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
+import { dailyEphemeralCount, EPHEMERAL_TTL_MS, ephemeralLimit, type Database } from "../../../lib/pulse";
 
 export const dynamic = "force-dynamic";
 
@@ -37,14 +38,25 @@ async function endpoint(request: Request) {
       return Response.json({ error: "Le fichier ne doit pas dépasser 5 Mo." }, { status: 422, headers: responseHeaders });
     }
 
+    const account = await env.DB.prepare("SELECT subscription_tier, role FROM members WHERE id=?")
+      .bind(user.userId)
+      .first<{ subscription_tier: string; role: string }>();
+    const limit = ephemeralLimit(String(account?.subscription_tier ?? "free"), String(account?.role ?? "member"));
+    if (limit != null && (await dailyEphemeralCount(env.DB as unknown as Database, user.userId)) >= limit) {
+      return Response.json(
+        { error: `Limite de photos éphémères du jour dépassée (${limit}/jour).` },
+        { status: 403, headers: responseHeaders },
+      );
+    }
+
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     const bytes = await file.arrayBuffer();
     await env.DB.prepare(
-      `INSERT INTO chat_attachments (id, message_id, match_message_id, sender_id, image, content_type, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO chat_attachments (id, message_id, match_message_id, sender_id, image, content_type, created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-      .bind(id, messageId, matchMessageId, user.userId, bytes, file.type || "image/webp", now)
+      .bind(id, messageId, matchMessageId, user.userId, bytes, file.type || "image/webp", now, new Date(Date.now() + EPHEMERAL_TTL_MS).toISOString())
       .run();
 
     return Response.json({ ok: true, id, url: `/api/chat-attachment?id=${id}` }, { status: 201, headers: responseHeaders });
@@ -57,12 +69,15 @@ async function endpoint(request: Request) {
       return Response.json({ error: "ID requis." }, { status: 400, headers: responseHeaders });
     }
     const row = await env.DB.prepare(
-      "SELECT image, content_type, sender_id FROM chat_attachments WHERE id = ?",
+      "SELECT image, content_type, sender_id, expires_at FROM chat_attachments WHERE id = ?",
     )
       .bind(id)
-      .first<{ image: ArrayBuffer; content_type: string; sender_id: string }>();
+      .first<{ image: ArrayBuffer; content_type: string; sender_id: string; expires_at: string | null }>();
     if (!row) {
       return Response.json({ error: "Attachment introuvable." }, { status: 404, headers: responseHeaders });
+    }
+    if (row.expires_at && Date.parse(String(row.expires_at)) < Date.now()) {
+      return Response.json({ error: "Ce document a expiré." }, { status: 404, headers: responseHeaders });
     }
     return new Response(row.image, {
       headers: {

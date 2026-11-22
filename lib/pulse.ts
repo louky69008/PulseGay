@@ -17,6 +17,32 @@ import {
   parseProfileDetails,
 } from "./profile-options.ts";
 import { isAdmin } from "./roles.ts";
+import { callGemini } from "./ai.ts";
+
+/** Durée de validité des photos éphémères dans les discussions (auto-effacement). */
+export const EPHEMERAL_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Nombre maximum de photos éphémères par jour, selon l’abonnement :
+ *   - Gratuit (free)   : 2
+ *   - Essentiel (plus) : 5
+ *   - Sans Limite (gold) et administrateur : illimité
+ */
+export function ephemeralLimit(tier: string, role: string): number | null {
+  if (isAdmin(role)) return null;
+  return tier === "plus" ? 5 : 2;
+}
+
+/** Nombre de photos éphémères j’ai envoyées aujourd’hui. */
+export async function dailyEphemeralCount(db: Database, viewerId: string): Promise<number> {
+  const row = await db
+    .prepare(
+      "SELECT COUNT(*) AS n FROM chat_attachments WHERE sender_id=?1 AND expires_at IS NOT NULL AND substr(created_at,1,10)=date('now')",
+    )
+    .bind(viewerId)
+    .first<{ n: number }>();
+  return Number(row?.n ?? 0);
+}
 
 type Row = Record<string, string | number | null>;
 type Body = Record<string, unknown>;
@@ -503,12 +529,32 @@ export async function handlePulse(
     if (!data && url.searchParams.has("match")) {
       const id = url.searchParams.get("match")!;
       await match(id);
+      //marquage de lecture par le destinataire
+      await query(
+        "UPDATE match_messages SET read_at=?1 WHERE recipient_id=?2 AND read_at IS NULL",
+        now,
+        viewerId,
+      ).run();
       const recent = await list(
-        `SELECT id,sender_id,body,kind,metadata,created_at FROM match_messages
+        `SELECT id,sender_id,body,kind,metadata,created_at,read_at FROM match_messages
          WHERE (sender_id=?1 AND recipient_id=?2) OR (sender_id=?2 AND recipient_id=?1)
          ORDER BY created_at DESC,id DESC LIMIT 100`,
         viewerId,
         id,
+      );
+      const threadRow = await query(
+        "SELECT sender_id,recipient_id FROM match_messages WHERE id=?1 LIMIT 1",
+        id,
+      ).first<{ sender_id: string; recipient_id: string }>();
+      const peerId = threadRow
+        ? threadRow.sender_id === viewerId ? threadRow.recipient_id : threadRow.sender_id
+        : String(id);
+      const peerTyping = await query(
+        "SELECT typing_at FROM members WHERE id=?1",
+        peerId,
+      ).first<{ typing_at: string | null }>();
+      const typingPeer = Boolean(
+        peerId && peerTyping?.typing_at && Date.parse(peerTyping.typing_at) > Date.now() - 10_000,
       );
       const messageIds = recent.map((m) => String(m.id));
       const attachments = messageIds.length
@@ -546,7 +592,7 @@ export async function handlePulse(
         ...m,
         attachments: attachmentMap.get(String(m.id)) ?? [],
       }));
-      return json({ messages });
+      return json({ messages, typingPeer });
     }
 
     if (!data && url.searchParams.get("match-reports") === "closed") {
@@ -650,6 +696,8 @@ export async function handlePulse(
         now,
         new Date(Date.now() - 5 * 60_000).toISOString(),
       ).run();
+      const discoveryLimit =
+        account.subscription_tier === "free" ? 50 : account.subscription_tier === "plus" ? 200 : null;
       const [chills, applications, members, matches, notifications] = await Promise.all([
         list(
           `
@@ -683,7 +731,7 @@ export async function handlePulse(
             EXISTS(SELECT 1 FROM likes l WHERE l.author_id=?1 AND l.target_id=m.id) AS liked
           FROM members m
           WHERE m.id<>?1 AND m.incognito=0 AND ${noBlock("m.id")}
-          ORDER BY CASE WHEN m.city=?2 COLLATE NOCASE THEN 0 ELSE 1 END, m.pseudo LIMIT 100
+          ORDER BY CASE WHEN m.city=?2 COLLATE NOCASE THEN 0 ELSE 1 END, m.pseudo${discoveryLimit ? ` LIMIT ${discoveryLimit}` : ""}
         `,
           viewerId,
           String(account.city),
@@ -916,6 +964,19 @@ export async function handlePulse(
         const thread = await chat(id);
         if (thread.cancelled_at || thread.status === "rejected")
           fail(409, "Cette discussion est fermée.");
+        const isAdminRole = isAdmin(String(account?.role ?? "member"));
+        const tier = String(account?.subscription_tier ?? "free");
+        if (!isAdminRole && tier === "free" && !(kind === "text" && body.startsWith("📷 Photo")))
+          fail(403, "Le chat texte nécessite un abonnement Essentiel ou Libre.");
+        if (!isAdminRole && tier === "plus") {
+          const used = await query(
+            "SELECT COUNT(*) AS n FROM messages WHERE application_id=?1 AND sender_id=?2",
+            id,
+            viewerId,
+          ).first<{ n: number }>();
+          if (Number(used?.n ?? 0) >= 1)
+            fail(403, "Le chat texte nécessite l’abonnement Libre. Activez un abonnement pour écrire davantage.");
+        }
         const messageId = crypto.randomUUID();
         const result = await query(
           `
@@ -962,6 +1023,18 @@ export async function handlePulse(
             metadata = null;
           }
         }
+        const isAdminRole = isAdmin(String(account?.role ?? "member"));
+        const tier = String(account?.subscription_tier ?? "free");
+        const freePhoto = kind === "text" && body.startsWith("📷 Photo");
+        if (!isAdminRole && tier === "plus") {
+          const used = await query(
+            "SELECT COUNT(*) AS n FROM match_messages WHERE sender_id=?1 AND recipient_id=?2",
+            viewerId,
+            id,
+          ).first<{ n: number }>();
+          if (Number(used?.n ?? 0) >= 1)
+            fail(403, "Le chat texte nécessite l’abonnement Libre. Activez un abonnement pour écrire davantage.");
+        }
         const matchMessageId = crypto.randomUUID();
         const result = await query(
           `INSERT INTO match_messages (id,sender_id,recipient_id,body,kind,metadata,created_at)
@@ -979,7 +1052,56 @@ export async function handlePulse(
           metadata,
         ).run();
         if (!result.meta.changes) fail(404, "Cette discussion n’existe pas ou vous n’y avez pas accès.");
+        if (!isAdminRole && tier === "free" && !freePhoto) {
+          await query("DELETE FROM match_messages WHERE id=?1", matchMessageId).run();
+          fail(403, "Le chat texte nécessite un abonnement Essentiel ou Libre.");
+        }
         return json({ ok: true, messageId: matchMessageId });
+      }
+      case "typing": {
+        const matchId = value(data, "id", "La discussion", 100, 1);
+        const isTyping = Boolean(data.typing);
+        await match(matchId);
+        const isAdminRole = isAdmin(String(account?.role ?? "member"));
+        if (!isAdminRole && String(account?.subscription_tier ?? "free") !== "gold")
+          fail(403, "L’indicateur de frappe nécessite l’abonnement Sans Limite.");
+        await query(
+          "UPDATE members SET typing_at=?2 WHERE id=?1",
+          viewerId,
+          isTyping ? now : null,
+        ).run();
+        return json({ ok: true });
+      }
+      case "unsend": {
+        const matchId = value(data, "id", "La discussion", 100, 1);
+        const messageId = value(data, "messageId", "Le message", 100, 1);
+        await match(matchId);
+        const isAdminRole = isAdmin(String(account?.role ?? "member"));
+        const tier = String(account?.subscription_tier ?? "free");
+        if (!isAdminRole && tier !== "gold")
+          fail(403, "L’annulation d’un envoi nécessite l’abonnement Sans Limite.");
+        const cutoff = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+        const result = await query(
+          "DELETE FROM match_messages WHERE id=?1 AND sender_id=?2 AND created_at>=?3",
+          messageId,
+          viewerId,
+          cutoff,
+        ).run();
+        if (!result.meta.changes) fail(404, "Impossible de retirer ce message.");
+        return json({ ok: true });
+      }
+      case "translate": {
+        const matchId = value(data, "id", "La discussion", 100, 1);
+        await match(matchId);
+        const isAdminRole = isAdmin(String(account?.role ?? "member"));
+        const tier = String(account?.subscription_tier ?? "free");
+        if (!isAdminRole && tier !== "gold")
+          fail(403, "La traduction nécessite l’abonnement Sans Limite.");
+        const text = value(data, "text", "Le message", 2000, 1);
+        const translation = await callGemini(
+          `Traduis le texte suivant en français, réponds uniquement avec la traduction, sans explication ni ponctuation d’en-tête :\n${text}`,
+        );
+        return json({ translation });
       }
       case "block": {
         const result = await query(

@@ -15,7 +15,7 @@ async function getGeminiKeys(): Promise<string[]> {
   return raw.split(",").map((k) => k.trim()).filter(Boolean);
 }
 
-async function callGemini(prompt: string): Promise<string | null> {
+export async function callGemini(prompt: string): Promise<string | null> {
   const keys = await getGeminiKeys();
   if (keys.length === 0) return null;
 

@@ -19,6 +19,17 @@ async function endpoint(request: Request) {
   if (!user) {
     return Response.json({ error: "Connecte-toi à PulseGay pour continuer." }, { status: 401, headers: responseHeaders });
   }
+  const account = await (env.DB as unknown as { prepare: (sql: string) => { bind: (v: string) => { first: () => Promise<{ subscription_tier: string; role: string } | null> } } }).prepare("SELECT subscription_tier, role FROM members WHERE id=?")
+    .bind(user.userId)
+    .first();
+  const tier = String(account?.subscription_tier ?? "free");
+  const isAdminRole = String(account?.role ?? "member") === "admin";
+  if (!isAdminRole && tier !== "gold") {
+    return Response.json(
+      { error: "Les messages vocaux nécessitent l’abonnement Sans Limite." },
+      { status: 403, headers: responseHeaders },
+    );
+  }
 
   if (request.method === "POST") {
     const formData = await request.formData().catch(() => null);

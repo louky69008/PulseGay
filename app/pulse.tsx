@@ -128,9 +128,10 @@ type Message = {
   kind?: string;
   metadata?: string | null;
   attachments?: Array<{ id: string; url: string; content_type: string }>;
+  read_at?: string | null;
   created_at: string;
 };
-type ApiResponse = Partial<Data> & { error?: string; messages?: Message[] };
+type ApiResponse = Partial<Data> & { error?: string; messages?: Message[]; typingPeer?: boolean; translation?: string | null };
 type ClosedMatchMessage = { id: string; pseudo: string; created_at: string };
 type ProfileDraft = {
   pseudo: string;
@@ -348,6 +349,8 @@ export default function PulseApp({
   const [messages, setMessages] = useState<Message[]>([]);
   const [chatBody, setChatBody] = useState("");
   const [chatRevision, setChatRevision] = useState(0);
+  const [typingPeer, setTypingPeer] = useState(false);
+  const [translations, setTranslations] = useState<Record<string, string>>({});
   const [showGifPicker, setShowGifPicker] = useState(false);
   const [gifQuery, setGifQuery] = useState("");
   const [gifResults, setGifResults] = useState<{ id: string; description: string; url: string; preview: string }[]>([]);
@@ -664,6 +667,7 @@ export default function PulseApp({
               ? previous
               : next,
           );
+          setTypingPeer(selectedMatch ? Boolean(result.typingPeer) : false);
         }
       } catch {
         if (!controller.signal.aborted && session === chatSession.current)
@@ -723,6 +727,13 @@ export default function PulseApp({
     SUBSCRIPTION_PLANS.find((plan) => plan.id === subscriptionTier) ?? SUBSCRIPTION_PLANS[0];
   const subscriptionActive =
     subscriptionTier !== "free" || data.account?.role === "admin";
+  const isAdminAccount = data.account?.role === "admin";
+  const isFreeTier = subscriptionTier === "free" && !isAdminAccount;
+  const matchSentCount = selectedMatch
+    ? messages.filter((m) => m.sender_id === data.account?.id).length
+    : 0;
+  const canWriteText = !isFreeTier && !(subscriptionTier === "plus" && matchSentCount >= 1 && !isAdminAccount);
+  const isGoldTier = subscriptionTier === "gold" && !isAdminAccount;
   const onCreate = async (event: FormEvent) => {
     event.preventDefault();
     if (!create.starts_at) return;
@@ -763,6 +774,14 @@ export default function PulseApp({
     const trimmed = body.trim();
     const chatId = selectedMatch ?? selectedChat;
     if (!chatId || !trimmed || !canChat) return;
+    if (isFreeTier && !trimmed.startsWith("📷 Photo")) {
+      setError("Le chat texte nécessite un abonnement Essentiel ou Libre.");
+      return;
+    }
+    if (!isAdminAccount && subscriptionTier === "plus" && matchSentCount >= 1) {
+      setError("Le chat texte nécessite l’abonnement Libre. Activez un abonnement pour écrire davantage.");
+      return;
+    }
     if (preview) {
       setMessages((previous) => [...previous, {
         id: crypto.randomUUID(),
@@ -782,15 +801,48 @@ export default function PulseApp({
     if (ok) {
       setChatBody("");
       setChatRevision((revision) => revision + 1);
+      if (selectedMatch) void act({ action: "typing", id: selectedMatch, typing: false }, "");
     } else if (selectedMatch) {
       closeChat();
       void load(false);
+    }
+  };
+  const onUnsend = async (m: Message) => {
+    if (!selectedMatch || subscriptionTier !== "gold") return;
+    const ok = await act({ action: "unsend", id: selectedMatch, messageId: m.id }, "");
+    if (ok) setMessages((prev) => prev.filter((x) => x.id !== m.id));
+  };
+  const onTranslate = async (m: Message) => {
+    if (!selectedMatch || subscriptionTier !== "gold") return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/pulse", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "translate", id: selectedMatch, text: m.body }),
+      });
+      const json = (await response.json()) as ApiResponse;
+      if (!response.ok) throw new Error(json.error || "La traduction a échoué.");
+      setTranslations((previous) => ({ ...previous, [m.id]: String(json.translation ?? "") }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "La traduction a échoué.");
+    } finally {
+      setBusy(false);
     }
   };
   const onSend = async (event: FormEvent) => {
     event.preventDefault();
     await sendMessage(chatBody);
   };
+  useEffect(() => {
+    if (!isGoldTier || !selectedMatch) return;
+    const timer = window.setTimeout(
+      () => void act({ action: "typing", id: selectedMatch, typing: chatBody.trim().length > 0 }, ""),
+      900,
+    );
+    return () => window.clearTimeout(timer);
+  }, [isGoldTier, selectedMatch, chatBody]);
   const onSendPhoto = async (file: File) => {
     const chatId = selectedMatch ?? selectedChat;
     if (!chatId || !canChat) return;
@@ -2470,7 +2522,10 @@ export default function PulseApp({
                               )}
                             </div>
                           )}
-                          <small>{dateLabel(m.created_at)}</small>
+                          <small>
+                            {dateLabel(m.created_at)}
+                            {m.sender_id === data.account?.id && m.read_at ? <small> · Lu</small> : ""}
+                          </small>
                           <div className="chat-actions">
                             <button
                               className="chat-copy"
@@ -2488,6 +2543,16 @@ export default function PulseApp({
                             >
                               Copier
                             </button>
+                            {subscriptionTier === "gold" && m.sender_id === data.account?.id && (
+                              <button className="chat-copy" type="button" onClick={() => void onUnsend(m)}>
+                                Annuler
+                              </button>
+                            )}
+                            {isGoldTier && (
+                              <button className="chat-copy" type="button" onClick={() => void onTranslate(m)}>
+                                Traduire
+                              </button>
+                            )}
                             {m.sender_id !== data.account?.id && (
                               <button
                                 className="chat-report"
@@ -2500,6 +2565,7 @@ export default function PulseApp({
                               </button>
                             )}
                           </div>
+                          {translations[m.id] ? <small>Traduction : {translations[m.id]}</small> : null}
                         </div>
                       ))
                     ) : (
@@ -2541,11 +2607,21 @@ export default function PulseApp({
                       <small>GIF fournis par Tenor.</small>
                     </div>
                   )}
+                  {typingPeer && (
+                    <p className="typing-line">👤 est en train d’écrire…</p>
+                  )}
+                  {(isFreeTier || (subscriptionTier === "plus" && matchSentCount >= 1)) && (
+                    <p className="typing-line">
+                      {isFreeTier
+                        ? "Le chat texte nécessite un abonnement Essentiel ou Libre."
+                        : "Le chat texte nécessite l’abonnement Libre. Activez un abonnement pour écrire davantage."}
+                    </p>
+                  )}
                   <form className="chat-send" onSubmit={onSend}>
                     <select
                       aria-label="Phrases prédéfinies"
                       defaultValue=""
-                      disabled={busy || !canChat}
+                      disabled={busy || !canChat || !canWriteText}
                       onChange={(e) => {
                         const value = e.target.value;
                         if (value) void sendMessage(value);
@@ -2565,11 +2641,12 @@ export default function PulseApp({
                       value={chatBody}
                       onChange={(e) => setChatBody(e.target.value)}
                       placeholder="Écrire un message…"
+                      disabled={!canWriteText}
                     />
-                    <button type="submit" disabled={busy || !chatBody.trim()}>
+                    <button type="submit" disabled={busy || !chatBody.trim() || !canWriteText}>
                       Envoyer
                     </button>
-                    <button type="button" disabled={busy} onClick={onSendPosition}>
+                    <button type="button" disabled={busy || !canWriteText} onClick={onSendPosition}>
                       📍
                     </button>
                     <label style={{ cursor: "pointer" }}>
@@ -2585,12 +2662,12 @@ export default function PulseApp({
                         }}
                       />
                     </label>
-                    <button type="button" disabled={busy} onClick={toggleRecording}>
+                    <button type="button" disabled={busy || !canWriteText} onClick={toggleRecording}>
                       {recording ? "⏹️" : "🎤"}
                     </button>
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || !canWriteText}
                       aria-expanded={showGifPicker}
                       onClick={() => setShowGifPicker((open) => !open)}
                     >

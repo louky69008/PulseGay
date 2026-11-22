@@ -245,6 +245,13 @@ export default async function Home() {
             <span className="free-tag">POUR COMMENCER</span>
             <h3>Gratuit</h3>
             <p>Découvre la communauté et explore les chills disponibles.</p>
+            <ul className="plan-features">
+              <li>50 profils à proximité max (GPS)</li>
+              <li>Photos persistantes dans les discussions</li>
+              <li>Photos éphémères : 2 par jour</li>
+              <li>Photos de profil sans limite</li>
+              <li>Statut lu des messages</li>
+            </ul>
           </div>
           <a className="button button-outline" href={entry} target="_top">
             {designer ? "Voir l’aperçu" : "Rejoindre PulseGay"}
@@ -256,10 +263,11 @@ export default async function Home() {
               name: "Essentiel",
               description: "Plus de profils à découvrir, sans publicité.",
               features: [
-                "Jusqu’à 500 profils à proximité",
-                "Explore jusqu’à 5 connexions par jour",
-                "Phrases enregistrées et accusés de réception",
-                "5 photos éphémères par jour",
+                "Profils complets : tribus, corps, santé, voyages",
+                "Jusqu’à 200 profils à proximité",
+                "1 message dans chaque discussion avec match",
+                "Photos éphémères : 5 par jour",
+                "Accusés de réception des messages",
               ],
               prices: ["3,99 €", "9,99 €", "24,99 €", "79,99 €"],
             },
@@ -272,6 +280,7 @@ export default async function Home() {
                 "Profils et photos éphémères illimités",
                 "Annulation d’un envoi sous 24 h",
                 "Indicateur de frappe et traduction du chat",
+                "Photos de profil persistantes",
               ],
               prices: ["7,99 €", "19,99 €", "49,99 €", "149,99 €"],
             },

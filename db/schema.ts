@@ -39,6 +39,7 @@ export const members = sqliteTable(
     consent_at: text().notNull(),
     joined_at: text(),
     last_seen_at: text(),
+    typing_at: text(),
   },
   (t) => [
     uniqueIndex("member_pseudo").on(sql`lower(${t.pseudo})`),
@@ -134,6 +135,7 @@ export const matchMessages = sqliteTable(
     body: text().notNull(),
     kind: text().notNull().default("text"),
     metadata: text(),
+    read_at: text(),
     created_at: text().notNull(),
   },
   (t) => [
@@ -246,6 +248,7 @@ export const chatAttachments = sqliteTable(
     image: blob({ mode: "buffer" }).notNull(),
     content_type: text().notNull().default("image/webp"),
     created_at: text().notNull(),
+    expires_at: text(),
   },
   (t) => [
     index("chat_attachments_message").on(t.message_id),

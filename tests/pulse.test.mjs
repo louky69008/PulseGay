@@ -101,6 +101,9 @@ const profile = (pseudo, birthdate = "1998-03-18") => ({
   consent: true,
 });
 
+const setTier = (call, id, tier) =>
+  call.sql.prepare("UPDATE members SET subscription_tier=? WHERE id=?").run(tier, id);
+
 test("la migration du profil conserve les comptes déjà inscrits", () => {
   const sql = new DatabaseSync(":memory:");
   sql.exec("PRAGMA foreign_keys=ON");
@@ -306,6 +309,7 @@ test("seul un candidat accepté peut lire l’adresse et la capacité est respec
     )[0],
     404,
   );
+  await setTier(call, "a", "gold");
   assert.equal(
     (await call("a", { action: "send", id: target, body: "Bonjour !" }))[0],
     200,
@@ -442,6 +446,7 @@ test("les likes réciproques ouvrent seuls une discussion privée et son export"
   const call = fixture();
   for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"], ["c", "Charlie"]])
     assert.equal((await call(id, profile(name)))[0], 200);
+  for (const id of ["a", "b"]) await setTier(call, id, "gold");
   assert.deepEqual((await call("a"))[1].matches, []);
   assert.equal((await call("a", { action: "like", id: "b", liked: true }))[0], 200);
   assert.deepEqual((await call("a"))[1].matches, []);
@@ -471,6 +476,7 @@ test("retirer un like ou bloquer masque immédiatement l’historique conservé"
   const call = fixture();
   for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"]])
     await call(id, profile(name));
+  for (const id of ["a", "b"]) await setTier(call, id, "gold");
   await call("a", { action: "like", id: "b", liked: true });
   await call("b", { action: "like", id: "a", liked: true });
   await call("a", { action: "send-match", id: "b", body: "Message privé" });
@@ -490,6 +496,7 @@ test("un message de match ne peut être signalé que par un participant autoris�
   const call = fixture();
   for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"], ["c", "Charlie"]])
     await call(id, profile(name));
+  for (const id of ["a", "b"]) await setTier(call, id, "gold");
   await call("a", { action: "like", id: "b", liked: true });
   await call("b", { action: "like", id: "a", liked: true });
   await call("a", { action: "send-match", id: "b", body: "À signaler" });
@@ -509,6 +516,7 @@ test("le destinataire peut signaler un message de match après unlike ou blocage
   const call = fixture();
   for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"], ["c", "Charlie"]])
     await call(id, profile(name));
+  for (const id of ["a", "b"]) await setTier(call, id, "gold");
   await call("a", { action: "like", id: "b", liked: true });
   await call("b", { action: "like", id: "a", liked: true });
   await call("a", { action: "send-match", id: "b", body: "Premier message" });
@@ -752,4 +760,83 @@ test("le profil étendu respecte la visibilité, les vues et le mode incognito",
 
   const reverse = (await call("b", undefined, "?member=a"))[1].member;
   assert.equal(reverse.viewedMe, true);
+});
+
+test("le chat texte n’est disponible qu’aux abonnements Essentiel et Sans Limite", async () => {
+  const call = fixture();
+  for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"]])
+    await call(id, profile(name));
+  await call("a", { action: "like", id: "b", liked: true });
+  await call("b", { action: "like", id: "a", liked: true });
+  assert.equal((await call("a", { action: "send-match", id: "b", body: "Salut" }))[0], 403);
+  await setTier(call, "a", "plus");
+  assert.equal((await call("a", { action: "send-match", id: "b", body: "Salut" }))[0], 200);
+  assert.equal((await call("a", { action: "send-match", id: "b", body: "Encore" }))[0], 403);
+  await setTier(call, "a", "gold");
+  assert.equal((await call("a", { action: "send-match", id: "b", body: "Encore" }))[0], 200);
+});
+
+test("l’accusé de lecture est affiché dans la discussion", async () => {
+  const call = fixture();
+  for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"]])
+    await call(id, profile(name));
+  for (const id of ["a", "b"]) await setTier(call, id, "gold");
+  await call("a", { action: "like", id: "b", liked: true });
+  await call("b", { action: "like", id: "a", liked: true });
+  await call("a", { action: "send-match", id: "b", body: "Salut" });
+  const messages = (await call("b", undefined, "?match=a"))[1].messages;
+  assert.equal(messages[0].read_at != null, true);
+  assert.equal(messages[0].sender_id, "a");
+});
+
+test("l’indicateur de frappe nécessite l’abonnement Sans Limite", async () => {
+  const call = fixture();
+  for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"]])
+    await call(id, profile(name));
+  await call("a", { action: "like", id: "b", liked: true });
+  await call("b", { action: "like", id: "a", liked: true });
+  assert.equal((await call("a", { action: "typing", id: "b", typing: true }))[0], 403);
+  await setTier(call, "a", "gold");
+  assert.equal((await call("a", { action: "typing", id: "b", typing: true }))[0], 200);
+  assert.equal((await call("b", undefined, "?match=a"))[1].typingPeer, true);
+});
+
+test("l’annulation d’un envoi nécessite l’abonnement Sans Limite", async () => {
+  const call = fixture();
+  for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"]])
+    await call(id, profile(name));
+  for (const id of ["a", "b"]) await setTier(call, id, "gold");
+  await call("a", { action: "like", id: "b", liked: true });
+  await call("b", { action: "like", id: "a", liked: true });
+  const [, first] = await call("a", { action: "send-match", id: "b", body: "Envoisé" });
+  assert.equal((await call("a", { action: "unsend", id: "b", messageId: first.messageId }))[0], 200);
+  assert.equal((await call("a", { action: "unsend", id: "b", messageId: first.messageId }))[0], 404);
+});
+
+test("la traduction nécessite l’abonnement Sans Limite", async () => {
+  const call = fixture();
+  for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"]])
+    await call(id, profile(name));
+  await call("a", { action: "like", id: "b", liked: true });
+  await call("b", { action: "like", id: "a", liked: true });
+  assert.equal((await call("a", { action: "translate", id: "b", text: "Hello" }))[0], 403);
+  await setTier(call, "a", "gold");
+  const [status] = await call("a", { action: "translate", id: "b", text: "Hello" });
+  assert.equal(status, 200);
+});
+
+test("la découverte est limitée à 50 profils pour le Gratuit et à 200 pour l’Essentiel", async () => {
+  const call = fixture();
+  await call("a", profile("Alpha"));
+  for (let i = 0; i < 60; i++) {
+    await call(`m${i}`, profile(`Membre ${i}`));
+  }
+  const freeMembers = (await call("a"))[1].members;
+  assert.equal(freeMembers.length, 50);
+  await setTier(call, "a", "plus");
+  const plusMembers = (await call("a"))[1].members;
+  assert.equal(plusMembers.length, 60);
+  await setTier(call, "a", "gold");
+  const goldMembers = (await call("a"))[1].members;
+  assert.equal(goldMembers.length, 60);
 });

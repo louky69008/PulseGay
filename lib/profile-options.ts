@@ -179,10 +179,11 @@ export const SUBSCRIPTION_PLANS = [
     name: "Gratuit",
     price: "Gratuit",
     features: [
-      "Profil de base et photo",
-      "Découvrir, liker, discuter",
-      "Participer aux chills",
-      "Position approximative sur la carte",
+      "50 profils à proximité max (GPS)",
+      "Photos persistantes dans les discussions",
+      "Photos éphémères : 2 par jour",
+      "Photos de profil sans limite",
+      "Statut lu des messages",
     ],
   },
   {
@@ -190,10 +191,12 @@ export const SUBSCRIPTION_PLANS = [
     name: "Essentiel",
     price: "4,99 € / mois",
     features: [
-      "Profil complet : tribus, corps, santé, voyages",
-      "Albums privés et photos corps",
+      "Jusqu’à 200 profils à proximité",
+      "1 message dans chaque discussion avec match",
+      "Photos éphémères : 5 par jour",
+      "Accusés de réception des messages",
+      "Phrases prédéfinies dans le chat",
       "Mode incognito",
-      "Préférences de chat et NSFW",
       "Qui a vu mon profil en détail",
     ],
   },
@@ -203,11 +206,13 @@ export const SUBSCRIPTION_PLANS = [
     price: "9,99 € / mois",
     features: [
       "Tout Essentiel",
-      "Profils sans limitation GPS",
-      "Badge Gold sur le profil",
-      "Accès anticipé aux nouveautés",
+      "Photos éphémères illimitées",
+      "Photos de profil persistantes",
+      "Annulation d’un envoi sous 24 h",
+      "Indicateur de frappe et traduction du chat",
+      "Voir si le destinataire est en train d’écrire",
     ],
-  }
+  },
 ] as const;
 
 export type SubscriptionTier = (typeof SUBSCRIPTION_PLANS)[number]["id"];
