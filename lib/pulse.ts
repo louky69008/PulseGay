@@ -313,7 +313,28 @@ export async function handlePulse(
       `,
         id,
       );
-      return json({ messages: recent.reverse() });
+      const messageIds = recent.map((m) => String(m.id));
+      const attachments = messageIds.length
+        ? await list(
+            `SELECT id, message_id, content_type FROM chat_attachments WHERE message_id IN (${messageIds.map(() => "?").join(",")})`,
+            ...messageIds,
+          )
+        : [];
+      const attachmentMap = new Map<string, { id: string; url: string; content_type: string }[]>();
+      for (const a of attachments) {
+        const mid = String(a.message_id);
+        if (!attachmentMap.has(mid)) attachmentMap.set(mid, []);
+        attachmentMap.get(mid)!.push({
+          id: String(a.id),
+          url: `/api/chat-attachment?id=${encodeURIComponent(String(a.id))}`,
+          content_type: String(a.content_type),
+        });
+      }
+      const messages = recent.reverse().map((m) => ({
+        ...m,
+        attachments: attachmentMap.get(String(m.id)) ?? [],
+      }));
+      return json({ messages });
     }
 
     if (!data && url.searchParams.has("match")) {
@@ -326,7 +347,28 @@ export async function handlePulse(
         viewerId,
         id,
       );
-      return json({ messages: recent.reverse() });
+      const messageIds = recent.map((m) => String(m.id));
+      const attachments = messageIds.length
+        ? await list(
+            `SELECT id, match_message_id, content_type FROM chat_attachments WHERE match_message_id IN (${messageIds.map(() => "?").join(",")})`,
+            ...messageIds,
+          )
+        : [];
+      const attachmentMap = new Map<string, { id: string; url: string; content_type: string }[]>();
+      for (const a of attachments) {
+        const mid = String(a.match_message_id);
+        if (!attachmentMap.has(mid)) attachmentMap.set(mid, []);
+        attachmentMap.get(mid)!.push({
+          id: String(a.id),
+          url: `/api/chat-attachment?id=${encodeURIComponent(String(a.id))}`,
+          content_type: String(a.content_type),
+        });
+      }
+      const messages = recent.reverse().map((m) => ({
+        ...m,
+        attachments: attachmentMap.get(String(m.id)) ?? [],
+      }));
+      return json({ messages });
     }
 
     if (!data && url.searchParams.get("match-reports") === "closed") {

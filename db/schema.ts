@@ -225,3 +225,23 @@ export const appSettings = sqliteTable(
     check("app_setting_approved", sql`${t.approved} IN (0,1)`),
   ],
 );
+
+
+export const chatAttachments = sqliteTable(
+  "chat_attachments",
+  {
+    id: text().primaryKey(),
+    message_id: text().references(() => messages.id, { onDelete: "cascade" }),
+    match_message_id: text().references(() => matchMessages.id, { onDelete: "cascade" }),
+    sender_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    image: blob({ mode: "buffer" }).notNull(),
+    content_type: text().notNull().default("image/webp"),
+    created_at: text().notNull(),
+  },
+  (t) => [
+    index("chat_attachments_message").on(t.message_id),
+    index("chat_attachments_match").on(t.match_message_id),
+  ],
+);

@@ -90,6 +90,7 @@ type Message = {
   body: string;
   kind?: string;
   metadata?: string | null;
+  attachments?: Array<{ id: string; url: string; content_type: string }>;
   created_at: string;
 };
 type ApiResponse = Partial<Data> & { error?: string; messages?: Message[] };
@@ -614,6 +615,41 @@ export default function PulseApp({
     event.preventDefault();
     await sendMessage(chatBody);
   };
+  const onSendPhoto = async (file: File) => {
+    const chatId = selectedMatch ?? selectedChat;
+    if (!chatId || !canChat) return;
+    if (preview) {
+      setFlash("Aperçu de démonstration. Cette action n’enregistre aucune donnée.");
+      return;
+    }
+    const session = chatSession.current;
+    const ok = await act(
+      { action: selectedMatch ? "send-match" : "send", id: chatId, body: "📷 Photo", kind: "text" },
+      "Message envoyé.",
+    );
+    if (session !== chatSession.current) return;
+    if (!ok) {
+      if (selectedMatch) closeChat();
+      return;
+    }
+    await load(false);
+    const lastMessage = messages[messages.length - 1];
+    if (!lastMessage) return;
+    const formData = new FormData();
+    formData.append("file", file);
+    if (selectedMatch) {
+      formData.append("match_message_id", lastMessage.id);
+    } else {
+      formData.append("message_id", lastMessage.id);
+    }
+    try {
+      await fetch("/api/chat-attachment", { method: "POST", body: formData });
+      setChatRevision((revision) => revision + 1);
+    } catch {
+      // ignore
+    }
+  };
+
   const onSendPosition = async () => {
     const chatId = selectedMatch ?? selectedChat;
     if (!chatId || !canChat) return;
@@ -1709,6 +1745,18 @@ export default function PulseApp({
                           ) : (
                             m.body
                           )}
+                          {m.attachments && m.attachments.length > 0 && (
+                            <div style={{ marginTop: "0.5rem" }}>
+                              {m.attachments.map((a) => (
+                                <img
+                                  key={a.id}
+                                  src={a.url}
+                                  alt="Photo"
+                                  style={{ maxWidth: "100%", borderRadius: "0.5rem", marginTop: "0.25rem" }}
+                                />
+                              ))}
+                            </div>
+                          )}
                           <small>{dateLabel(m.created_at)}</small>
                           {m.sender_id !== data.account?.id && (
                             <button
@@ -1758,6 +1806,19 @@ export default function PulseApp({
                     <button type="button" disabled={busy} onClick={onSendPosition}>
                       📍
                     </button>
+                    <label style={{ cursor: "pointer" }}>
+                      📷
+                      <input
+                        type="file"
+                        accept="image/*"
+                        style={{ display: "none" }}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void onSendPhoto(file);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
                   </form>
                 </div>
                 {!selectedMatch && selectedStatus === "accepted" && (
