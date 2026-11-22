@@ -175,7 +175,7 @@ const PROFILE_TAGS = [
 ] as const;
 const categoryLabel = (value: string) =>
   categories.find((c) => c.value === value)?.label ?? value;
-function formatDate(value: string, timeZone?: string) {
+function formatDate(value: string, timeZone: string = "Europe/Paris") {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? value
@@ -227,7 +227,7 @@ export default function PulseApp({
   accountEmail: string;
 }) {
   const preview = Boolean(previewFixture);
-  const dateLabel = (value: string) => formatDate(value, preview ? "Europe/Paris" : undefined);
+  const dateLabel = (value: string) => formatDate(value, "Europe/Paris");
   const [data, setData] = useState<Data>(previewFixture ?? empty);
   const loadVersion = useRef(0);
   const [dataUpdatedAt, setDataUpdatedAt] = useState(0);
