@@ -1122,6 +1122,25 @@ button {
   font-size: 11px;
   text-decoration: underline;
 }
+.chat-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 4px;
+}
+.chat-copy {
+  padding: 2px 6px;
+  color: #7905b7;
+  font-size: 10px;
+  border: 1px solid #e0c5ff;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  line-height: 1.2;
+}
+.chat-copy:hover {
+  background: #f3e8ff;
+}
 .thread-row {
   display: flex;
   align-items: center;

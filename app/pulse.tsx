@@ -8,7 +8,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { Home, Search, Heart, MessageSquare, UserRound } from "lucide-react";
+import { Home, Search, Heart, MapPin, MessageSquare, UserRound, X } from "lucide-react";
 import { Discovery, type DiscoveryMember } from "./discovery";
 import { HEALTH_OPTIONS, IDENTITY_OPTIONS } from "../lib/profile-options";
 import "./matches.css";
@@ -254,6 +254,10 @@ export default function PulseApp({
   const [loadingClosedReports, setLoadingClosedReports] = useState(false);
   const [selectedChat, setSelectedChat] = useState<string | null>(null);
   const [selectedMatch, setSelectedMatch] = useState<string | null>(null);
+  const [selectedProfile, setSelectedProfile] = useState<string | null>(null);
+  const profileDialog = useRef<HTMLDialogElement>(null);
+  const [profileDetails, setProfileDetails] = useState<DiscoveryMember | null>(null);
+  const [profileDetailsFailed, setProfileDetailsFailed] = useState(false);
   const chatSession = useRef(0);
   const [likesView, setLikesView] = useState<"matches" | "outbound">("matches");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -448,6 +452,26 @@ export default function PulseApp({
       c.id === selectedApplication?.chill_id,
   );
   const selectedStatus = selectedApplication?.status ?? selected?.status;
+  const memberFor = (id: string) =>
+    data.members.find((member) => member.id === id) ??
+    (data.matches.find((match) => match.id === id) as DiscoveryMember | undefined);
+  const selectedProfileMember = selectedProfile
+    ? memberFor(selectedProfile)
+    : undefined;
+  const profilePerson = (
+    profileDetails?.id === selectedProfile ? profileDetails : selectedProfileMember
+  ) as DiscoveryMember | undefined;
+  const profileIdentity = IDENTITY_OPTIONS.find(
+    ({ value }) => value === profilePerson?.identity,
+  )?.label;
+  const profileHealth = HEALTH_OPTIONS.find(
+    ({ value }) => value === profilePerson?.healthPreference,
+  )?.label;
+  const profileSocials = [
+    ["X", profilePerson?.xHandle],
+    ["Snapchat", profilePerson?.snapchatHandle],
+    ["Instagram", profilePerson?.instagramHandle],
+  ].filter(([, handle]) => handle);
   const canChat =
     selectedMatch !== null
       ? Boolean(activeMatch)
@@ -481,6 +505,27 @@ export default function PulseApp({
     setMessages([]);
     setChatBody("");
   }, []);
+  useEffect(() => {
+    setProfileDetails(null);
+    setProfileDetailsFailed(false);
+  }, [selectedProfile]);
+  useEffect(() => {
+    if (!selectedProfile) return;
+    if (profileDialog.current && !profileDialog.current.open) profileDialog.current.showModal();
+    if (preview) return;
+    const controller = new AbortController();
+    void fetch(`/api/pulse?member=${encodeURIComponent(selectedProfile)}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    }).then(async (response) => {
+      if (!response.ok) throw new Error("Profil indisponible");
+      const json = (await response.json()) as { member: DiscoveryMember };
+      if (!controller.signal.aborted) setProfileDetails(json.member);
+    }).catch(() => {
+      if (!controller.signal.aborted) setProfileDetailsFailed(true);
+    });
+    return () => controller.abort();
+  }, [preview, selectedProfile]);
   useEffect(() => {
     if (selectedMatch && !data.matches.some((match) => match.id === selectedMatch)) {
       const timer = window.setTimeout(closeChat, 0);
@@ -1737,6 +1782,16 @@ export default function PulseApp({
                           className={`chat-bubble ${m.sender_id === data.account?.id ? "mine" : ""}`}
                           key={m.id}
                         >
+                          {m.sender_id !== data.account?.id && (
+                            <button
+                              type="button"
+                              className="chat-sender"
+                              onClick={() => setSelectedProfile(m.sender_id)}
+                            >
+                              <MemberAvatar person={memberFor(m.sender_id) ?? { pseudo: m.sender_id }} />
+                              <span>{memberFor(m.sender_id)?.pseudo ?? m.sender_id}</span>
+                            </button>
+                          )}
                           {m.kind === "position" ? (
                             <a
                               href={`https://www.google.com/maps?q=${encodeURIComponent(
@@ -1763,17 +1818,35 @@ export default function PulseApp({
                             </div>
                           )}
                           <small>{dateLabel(m.created_at)}</small>
-                          {m.sender_id !== data.account?.id && (
+                          <div className="chat-actions">
                             <button
-                              className="chat-report"
+                              className="chat-copy"
                               type="button"
-                              onClick={() =>
-                                setReportTarget({ kind: "message", id: m.id })
-                              }
+                              onClick={() => {
+                                const text =
+                                  m.kind === "position"
+                                    ? "📍 Position partagée"
+                                    : (m.body ?? "");
+                                if (navigator.clipboard)
+                                  void navigator.clipboard
+                                    .writeText(text)
+                                    .catch(() => {});
+                              }}
                             >
-                              Signaler
+                              Copier
                             </button>
-                          )}
+                            {m.sender_id !== data.account?.id && (
+                              <button
+                                className="chat-report"
+                                type="button"
+                                onClick={() =>
+                                  setReportTarget({ kind: "message", id: m.id })
+                                }
+                              >
+                                Signaler
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))
                     ) : (
@@ -1886,6 +1959,153 @@ export default function PulseApp({
             </form>
           </div>
         </div>
+      )}
+      {selectedProfile && (
+        <dialog
+          ref={profileDialog}
+          className="discovery-profile"
+          aria-labelledby="pulse-profile-name"
+          onClose={() => {
+            setSelectedProfile(null);
+            setProfileDetails(null);
+            setProfileDetailsFailed(false);
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) profileDialog.current?.close();
+          }}
+        >
+          {profilePerson && (
+            <article>
+              <header className="discovery-profile-hero">
+                {profilePerson.photo ? (
+                  <div
+                    className="discovery-card-photo"
+                    style={{
+                      backgroundImage: `url(${JSON.stringify(profilePerson.photo)})`,
+                      ...(profilePerson.photoOffset && {
+                        backgroundSize: "200% 300%",
+                        backgroundPosition: profilePerson.photoOffset,
+                      }),
+                    }}
+                  />
+                ) : (
+                  <div className="discovery-card-photo discovery-photo-empty">
+                    {profilePerson.pseudo[0]?.toUpperCase()}
+                  </div>
+                )}
+                <div className="discovery-card-shade" />
+                <button
+                  className="discovery-profile-close"
+                  type="button"
+                  aria-label="Fermer le profil"
+                  onClick={() => profileDialog.current?.close()}
+                >
+                  <X size={20} />
+                </button>
+                <div className="discovery-profile-title">
+                  <h2 id="pulse-profile-name">
+                    {profilePerson.pseudo}
+                    {profilePerson.age != null ? `, ${profilePerson.age} ans` : ""}
+                  </h2>
+                  {profilePerson.city && (
+                    <p>
+                      <MapPin size={15} aria-hidden="true" /> {profilePerson.city}
+                    </p>
+                  )}
+                </div>
+              </header>
+              <div className="discovery-profile-info">
+                <h3>À propos</h3>
+                {profileDetailsFailed ? (
+                  <p role="status">Le profil complet est momentanément indisponible.</p>
+                ) : (
+                  <>
+                    {!preview && !profileDetails && (
+                      <p role="status">Chargement du profil…</p>
+                    )}
+                    {profilePerson.bio && <p>{profilePerson.bio}</p>}
+                    {(profileIdentity ||
+                      profileHealth ||
+                      profileSocials.length > 0 ||
+                      (profilePerson.tags && profilePerson.tags.length > 0)) && (
+                      <dl>
+                        {profileIdentity && (
+                          <div>
+                            <dt>Je suis…</dt>
+                            <dd>{profileIdentity}</dd>
+                          </div>
+                        )}
+                        {profileHealth && (
+                          <div>
+                            <dt>Prévention et santé sexuelle</dt>
+                            <dd>{profileHealth}</dd>
+                          </div>
+                        )}
+                        {profilePerson.tags && profilePerson.tags.length > 0 && (
+                          <div>
+                            <dt>Tags</dt>
+                            <dd>{profilePerson.tags.join(", ")}</dd>
+                          </div>
+                        )}
+                        {profileSocials.map(([label, handle]) => (
+                          <div key={label}>
+                            <dt>{label}</dt>
+                            <dd>{handle}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+                  </>
+                )}
+                {selectedProfileMember && (
+                  <div className="discovery-profile-actions">
+                    <button
+                      type="button"
+                      aria-pressed={Boolean(selectedProfileMember.liked)}
+                      disabled={busy}
+                      onClick={() =>
+                        void act(
+                          {
+                            action: "like",
+                            id: selectedProfileMember.id,
+                            liked: !selectedProfileMember.liked,
+                          },
+                          selectedProfileMember.liked ? "Like retiré." : "Profil aimé.",
+                        )
+                      }
+                    >
+                      <Heart size={17} />{" "}
+                      {selectedProfileMember.liked ? "Aimé" : "J’aime"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        profileDialog.current?.close();
+                        setReportTarget({ kind: "member", id: selectedProfileMember.id });
+                      }}
+                    >
+                      Signaler
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        profileDialog.current?.close();
+                        if (window.confirm(`Bloquer ${selectedProfileMember.pseudo} ?`))
+                          void act(
+                            { action: "block", id: selectedProfileMember.id },
+                            "Membre bloqué.",
+                          );
+                      }}
+                    >
+                      Bloquer
+                    </button>
+                  </div>
+                )}
+              </div>
+            </article>
+          )}
+        </dialog>
       )}
     </div>
   );
