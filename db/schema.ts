@@ -29,6 +29,7 @@ export const members = sqliteTable(
     health_preference: text(),
     health_consent_at: text(),
     tags: text().notNull().default("[]"),
+    role: text({ enum: ["member", "moderator", "admin"] }).notNull().default("member"),
     consent_at: text().notNull(),
     joined_at: text(),
     last_seen_at: text(),

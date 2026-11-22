@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../../chatgpt-auth";
-import { isSiteDesigner } from "../../../espace/owner";
 import { getSetting, setSetting, isProtected, PROTECTED_KEYS } from "../../../../lib/commercial";
+import { isAdmin } from "../../../../lib/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +18,8 @@ async function endpoint(request: Request) {
     );
   }
   const user = await getChatGPTUser();
-  if (!user || !isSiteDesigner(user.email, env.PULSEGAY_OWNER_EMAIL)) {
-    return Response.json({ error: "Accès refusé." }, { status: 403, headers: responseHeaders });
+  if (!user || !isAdmin(user.role)) {
+    return Response.json({ error: "Accès refusé. Droits administrateur requis." }, { status: 403, headers: responseHeaders });
   }
 
   if (request.method === "GET") {

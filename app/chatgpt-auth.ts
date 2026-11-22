@@ -7,6 +7,7 @@ export type ChatGPTUser = {
   displayName: string;
   email: string;
   fullName: string | null;
+  role: string;
 };
 
 const USER_ID_HEADER = "oai-authenticated-user-id";
@@ -31,11 +32,26 @@ export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
         ? safeDecodeURIComponent(encodedFullName)
         : null;
 
+    // Fetch role from DB
+    let role = "member";
+    try {
+      const { env } = await import("cloudflare:workers");
+      if (env?.DB) {
+        const member = await env.DB.prepare("SELECT role FROM members WHERE id = ?")
+          .bind(userId)
+          .first<{ role: string }>();
+        if (member?.role) role = member.role;
+      }
+    } catch {
+      // Not in worker context
+    }
+
     return {
       userId,
       displayName: fullName ?? email,
       email,
       fullName,
+      role,
     };
   }
 
@@ -48,16 +64,17 @@ export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
     );
     if (!sessionUserId || !env?.DB) return null;
     const member = await env.DB.prepare(
-      "SELECT id, pseudo, email FROM members WHERE id=?",
+      "SELECT id, pseudo, email, role FROM members WHERE id=?",
     )
       .bind(sessionUserId)
-      .first<{ id: string; pseudo: string; email: string | null }>();
+      .first<{ id: string; pseudo: string; email: string | null; role: string }>();
     if (!member) return null;
     return {
       userId: member.id,
       displayName: member.pseudo,
       email: member.email ?? "",
       fullName: null,
+      role: member.role ?? "member",
     };
   } catch {
     return null;
