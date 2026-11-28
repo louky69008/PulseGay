@@ -15,6 +15,7 @@ import {
   TRIBES,
   LOOKING_FOR_OPTIONS,
   parseProfileDetails,
+  canViewReadReceipts,
 } from "./profile-options.ts";
 import { tasteScore } from "./recommandations.ts";
 import { isAdmin } from "./roles.ts";
@@ -452,6 +453,7 @@ export async function handlePulse(
     }
     if (ageOf(String(account.birthdate)) < 18)
       fail(403, "PulseGay est réservé aux adultes.");
+    const showReadReceipts = canViewReadReceipts(String(account.subscription_tier ?? "free"), String(account.role ?? "member"));
 
     if (!data && url.searchParams.has("member")) {
       const id = url.searchParams.get("member")!;
@@ -613,14 +615,15 @@ export async function handlePulse(
     if (!data && url.searchParams.has("match")) {
       const id = url.searchParams.get("match")!;
       await match(id);
-      //marquage de lecture par le destinataire
+      // Seuls les messages reçus dans la discussion ouverte sont marqués lus.
       await query(
-        "UPDATE match_messages SET read_at=?1 WHERE recipient_id=?2 AND read_at IS NULL",
+        "UPDATE match_messages SET read_at=?1 WHERE recipient_id=?2 AND sender_id=?3 AND read_at IS NULL",
         now,
         viewerId,
+        id,
       ).run();
       const recent = await list(
-        `SELECT id,sender_id,body,kind,metadata,created_at,read_at FROM match_messages
+        `SELECT id,sender_id,body,kind,metadata,created_at${showReadReceipts ? ",read_at" : ""} FROM match_messages
          WHERE (sender_id=?1 AND recipient_id=?2) OR (sender_id=?2 AND recipient_id=?1)
          ORDER BY created_at DESC,id DESC LIMIT 100`,
         viewerId,
@@ -723,7 +726,7 @@ export async function handlePulse(
           ),
           list("SELECT * FROM applications WHERE applicant_id=?", viewerId),
           list("SELECT * FROM messages WHERE sender_id=?", viewerId),
-          list("SELECT * FROM match_messages WHERE sender_id=?", viewerId),
+          list(`SELECT id,sender_id,recipient_id,body,kind,metadata,created_at${showReadReceipts ? ",read_at" : ""} FROM match_messages WHERE sender_id=?`, viewerId),
           list("SELECT target_id FROM blocks WHERE author_id=?", viewerId),
           list("SELECT target_id FROM likes WHERE author_id=?", viewerId),
           list(

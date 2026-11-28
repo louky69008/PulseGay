@@ -248,7 +248,6 @@ export default async function Home() {
             <ul className="plan-features">
               <li>50 profils à proximité max (GPS)</li>
               <li>Photos éphémères : 2 par jour (disparaissent 10 s après envoi)</li>
-              <li>Statut lu des messages</li>
             </ul>
           </div>
           <a className="button button-outline" href={entry} target="_top">
@@ -265,7 +264,7 @@ export default async function Home() {
                 "Jusqu’à 200 profils à proximité",
                 "1 message dans chaque discussion avec match",
                 "Photos éphémères : 5 par jour (disparaissent 10 s après envoi)",
-                "Accusés de réception des messages",
+                "Accusés de lecture des messages",
                 "Phrases personnelles à enregistrer",
               ],
               prices: ["3,99 €", "9,99 €", "24,99 €", "79,99 €"],

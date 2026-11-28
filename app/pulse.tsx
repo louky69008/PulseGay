@@ -30,6 +30,7 @@ import {
   SUBSCRIPTION_PLANS,
   TRIBES,
   parseProfileDetails,
+  canViewReadReceipts,
   type ProfileDetails,
   type SubscriptionTier,
 } from "../lib/profile-options";
@@ -731,6 +732,7 @@ export default function PulseApp({
     subscriptionTier !== "free" || data.account?.role === "admin";
   const isAdminAccount = data.account?.role === "admin";
   const isFreeTier = subscriptionTier === "free" && !isAdminAccount;
+  const showReadReceipts = canViewReadReceipts(subscriptionTier, data.account?.role);
   const matchSentCount = selectedMatch
     ? messages.filter((m) => m.sender_id === data.account?.id).length
     : 0;
@@ -2639,7 +2641,7 @@ export default function PulseApp({
                           )}
                           <small>
                             {dateLabel(m.created_at)}
-                            {m.sender_id === data.account?.id && m.read_at ? <small> · Lu</small> : ""}
+                            {showReadReceipts && m.sender_id === data.account?.id && m.read_at ? <small> · Lu</small> : ""}
                           </small>
                           <div className="chat-actions">
                             <button

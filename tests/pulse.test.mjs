@@ -7,6 +7,7 @@ import { handlePortrait } from "../lib/portrait.ts";
 import { handleMemberMap } from "../lib/member-map.ts";
 import { reportQueue, removeReportedMessage } from "../lib/moderation.ts";
 import { tasteScore } from "../lib/recommandations.ts";
+import { canViewReadReceipts, SUBSCRIPTION_PLANS } from "../lib/profile-options.ts";
 
 function fixture() {
   const sql = new DatabaseSync(":memory:");
@@ -777,6 +778,89 @@ test("le compte gratuit envoie un seul message, puis Essentiel un seul de plus",
   assert.equal((await call("a", { action: "send-match", id: "b", body: "Encore" }))[0], 403);
   await setTier(call, "a", "gold");
   assert.equal((await call("a", { action: "send-match", id: "b", body: "Encore" }))[0], 200);
+});
+
+test("les accusés de lecture sont annoncés uniquement dans les offres payantes", () => {
+  const freePlan = SUBSCRIPTION_PLANS.find((plan) => plan.id === "free");
+  const plusPlan = SUBSCRIPTION_PLANS.find((plan) => plan.id === "plus");
+  const goldPlan = SUBSCRIPTION_PLANS.find((plan) => plan.id === "gold");
+  assert.ok(freePlan.features.every((feature) => !/statut lu|accusés/i.test(feature)));
+  assert.ok(plusPlan.features.includes("Accusés de lecture des messages"));
+  assert.ok(goldPlan.features.includes("Tout Essentiel"));
+  for (const tier of ["free", "inconnu", undefined, null]) assert.equal(canViewReadReceipts(tier, "member"), false);
+  for (const tier of ["plus", "gold"]) assert.equal(canViewReadReceipts(tier, "member"), true);
+  assert.equal(canViewReadReceipts("free", "moderator"), false);
+  assert.equal(canViewReadReceipts("free", "admin"), true);
+});
+
+test("un gratuit ne reçoit pas les accusés, un abonné les voit même si le destinataire est gratuit", async () => {
+  const call = fixture();
+  for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"]]) await call(id, profile(name));
+  await call("a", { action: "like", id: "b", liked: true });
+  await call("b", { action: "like", id: "a", liked: true });
+  const [status, sent] = await call("a", { action: "send-match", id: "b", body: "Salut" });
+  assert.equal(status, 200);
+  const received = (await call("b", undefined, "?match=a"))[1].messages;
+  assert.equal(Object.hasOwn(received[0], "read_at"), false);
+  const timestamp = call.sql.prepare("SELECT read_at FROM match_messages WHERE id=?").get(sent.messageId).read_at;
+  assert.ok(timestamp);
+  const freeMessages = (await call("a", undefined, "?match=b"))[1].messages;
+  assert.equal(freeMessages[0].body, "Salut");
+  assert.equal(Object.hasOwn(freeMessages[0], "read_at"), false);
+  for (const tier of ["plus", "gold"]) {
+    setTier(call, "a", tier);
+    const messages = (await call("a", undefined, "?match=b"))[1].messages;
+    assert.equal(messages[0].read_at, timestamp);
+  }
+  setTier(call, "a", "free");
+  assert.equal(Object.hasOwn((await call("a", undefined, "?match=b"))[1].messages[0], "read_at"), false);
+});
+
+test("l’export gratuit ne permet pas de contourner les accusés de lecture payants", async () => {
+  const call = fixture();
+  for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"]]) await call(id, profile(name));
+  await call("a", { action: "like", id: "b", liked: true });
+  await call("b", { action: "like", id: "a", liked: true });
+  await call("a", { action: "send-match", id: "b", body: "Message exporté" });
+  await call("b", undefined, "?match=a");
+  const freeExport = (await call("a", undefined, "?export=1"))[1].match_messages;
+  assert.equal(freeExport.length, 1);
+  assert.equal(freeExport[0].body, "Message exporté");
+  assert.equal(Object.hasOwn(freeExport[0], "read_at"), false);
+  setTier(call, "a", "plus");
+  assert.ok((await call("a", undefined, "?export=1"))[1].match_messages[0].read_at);
+});
+
+test("ouvrir une discussion ne marque pas les messages d’autres discussions comme lus", async () => {
+  const call = fixture();
+  for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"], ["c", "Charlie"]]) await call(id, profile(name));
+  for (const peer of ["b", "c"]) {
+    await call("a", { action: "like", id: peer, liked: true });
+    await call(peer, { action: "like", id: "a", liked: true });
+    assert.equal((await call(peer, { action: "send-match", id: "a", body: `Bonjour ${peer}` }))[0], 200);
+  }
+  await call("a", undefined, "?match=b");
+  const state = () => call.sql.prepare("SELECT sender_id,read_at FROM match_messages ORDER BY sender_id").all();
+  const rows = state();
+  assert.ok(rows[0].read_at);
+  assert.equal(rows[1].read_at, null);
+  await call("a", undefined, "?match=b");
+  assert.equal(state()[0].read_at, rows[0].read_at);
+  await call("a", undefined, "?match=c");
+  assert.ok(state()[1].read_at);
+});
+
+test("le privilège administrateur conserve les accusés sans les accorder aux modérateurs gratuits", async () => {
+  const call = fixture();
+  for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"]]) await call(id, profile(name));
+  await call("a", { action: "like", id: "b", liked: true });
+  await call("b", { action: "like", id: "a", liked: true });
+  await call("a", { action: "send-match", id: "b", body: "Salut" });
+  await call("b", undefined, "?match=a");
+  call.sql.prepare("UPDATE members SET role='moderator' WHERE id='a'").run();
+  assert.equal(Object.hasOwn((await call("a", undefined, "?match=b"))[1].messages[0], "read_at"), false);
+  call.sql.prepare("UPDATE members SET role='admin' WHERE id='a'").run();
+  assert.ok((await call("a", undefined, "?match=b"))[1].messages[0].read_at);
 });
 
 test("l’accusé de lecture est affiché dans la discussion", async () => {

@@ -182,7 +182,6 @@ export const SUBSCRIPTION_PLANS = [
       "50 profils à proximité max (GPS)",
       "Photos éphémères : 2 par jour (disparaissent 10 s après envoi)",
       "Photos de profil permanents",
-      "Statut lu des messages",
     ],
   },
   {
@@ -193,7 +192,7 @@ export const SUBSCRIPTION_PLANS = [
       "Jusqu’à 200 profils à proximité",
       "1 message dans chaque discussion avec match",
       "Photos éphémères : 5 par jour (disparaissent 10 s après envoi)",
-      "Accusés de réception des messages",
+      "Accusés de lecture des messages",
       "Phrases personnelles à enregistrer",
       "Phrases prédéfinies dans le chat",
       "Mode incognito",
@@ -216,6 +215,10 @@ export const SUBSCRIPTION_PLANS = [
 ] as const;
 
 export type SubscriptionTier = (typeof SUBSCRIPTION_PLANS)[number]["id"];
+
+export function canViewReadReceipts(tier: string | null | undefined, role?: string | null): boolean {
+  return role === "admin" || tier === "plus" || tier === "gold";
+}
 
 export type TravelPlan = {
   city: string;
