@@ -8,5 +8,6 @@ declare namespace Cloudflare {
     BREVO_API_KEY?: string;
     PULSEGAY_MAIL_FROM?: string;
     PULSEGAY_PUBLIC_URL?: string;
+    PULSEGAY_REQUIRE_VERIFIED_EMAIL?: string;
   }
 }

@@ -26,12 +26,12 @@ export default function InscriptionPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(form),
       });
-      const data = await response.json() as { error?: string };
+      const data = await response.json() as { error?: string; verification?: string; verificationRequired?: boolean };
       if (!response.ok) {
         setError(data.error ?? "Inscription impossible.");
         return;
       }
-      router.push("/espace?onglet=profils");
+      router.push(data.verificationRequired || data.verification === "sent" ? "/verifier-email" : "/espace?onglet=profils");
       router.refresh();
     } catch {
       setError("Inscription impossible.");
@@ -80,4 +80,3 @@ export default function InscriptionPage() {
     </main>
   );
 }
-path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/app/inscription/page.tsx"

@@ -11,7 +11,7 @@ export type ResetMailer = {
   send(email: string, link: string): Promise<boolean>;
 };
 
-export function createResetMailer(options: ResetMailOptions): ResetMailer | null {
+export function createResetMailer(options: ResetMailOptions, purpose: "reset" | "verification" = "reset"): ResetMailer | null {
   if (!options.apiKey || !options.sender || !isValidEmail(options.sender)) return null;
   let url: URL;
   try {
@@ -33,8 +33,10 @@ export function createResetMailer(options: ResetMailOptions): ResetMailer | null
           body: JSON.stringify({
             sender: { email: options.sender, name: "PulseGay" },
             to: [{ email }],
-            subject: "Réinitialise ton mot de passe PulseGay",
-            textContent: `Choisis un nouveau mot de passe dans les 30 minutes :\n${link}\n\nCe lien ne sert qu’une fois. Si tu n’as pas demandé ce changement, ignore ce message.`,
+            subject: purpose === "verification" ? "Confirme ton adresse e-mail PulseGay" : "Réinitialise ton mot de passe PulseGay",
+            textContent: purpose === "verification"
+              ? `Confirme ton adresse e-mail dans les 24 heures :\n${link}\n\nCe lien ne sert qu’une fois. Si tu n’as pas créé de compte PulseGay, ignore ce message.`
+              : `Choisis un nouveau mot de passe dans les 30 minutes :\n${link}\n\nCe lien ne sert qu’une fois. Si tu n’as pas demandé ce changement, ignore ce message.`,
           }),
         });
         // Le corps fournisseur peut contenir des données personnelles : ne pas le journaliser.

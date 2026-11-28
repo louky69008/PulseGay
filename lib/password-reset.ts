@@ -1,58 +1,8 @@
 import { hashPassword, isValidEmail, normalizeEmail } from "./auth.ts";
-
+import { authResponseHeaders as headers, hashAuthToken as sha256, newAuthToken, readAuthJson as readJson, type AuthDatabase as Database } from "./auth-request.ts";
 import type { ResetMailer } from "./reset-mail.ts";
-
-type Row = Record<string, string | number | null>;
-type RunResult = { meta: { changes: number } };
-type Statement = {
-  bind(...values: (string | number | null)[]): Statement;
-  first<T = Row>(): Promise<T | null>;
-  run(): Promise<RunResult>;
-};
-type Database = {
-  prepare(sql: string): Statement;
-  batch(statements: Statement[]): Promise<RunResult[]>;
-};
-
-const headers = {
-  "Cache-Control": "private, no-store",
-  "X-Content-Type-Options": "nosniff",
-};
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers });
 const HALF_HOUR = 30 * 60 * 1000;
-
-async function sha256(value: string) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-async function readJson(request: Request) {
-  if (request.method !== "POST" ||
-      request.headers.get("origin") !== new URL(request.url).origin ||
-      request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") return null;
-  const reader = request.body?.getReader();
-  if (!reader) return null;
-  try {
-    let size = 0;
-    const chunks: Uint8Array[] = [];
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > 4096) { await reader.cancel(); return null; }
-      chunks.push(value);
-    }
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-    const body = JSON.parse(new TextDecoder().decode(bytes));
-    return body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : null;
-  } catch {
-    return null;
-  } finally {
-    reader.releaseLock();
-  }
-}
 
 export async function requestPasswordReset(request: Request, db: Database, mailer: ResetMailer | null) {
   const body = await readJson(request);
@@ -64,8 +14,7 @@ export async function requestPasswordReset(request: Request, db: Database, maile
   try {
     const member = await db.prepare("SELECT id FROM members WHERE lower(email)=? AND password_hash IS NOT NULL").bind(email).first<{ id: string }>();
     if (!member) return neutral();
-    const token = [...crypto.getRandomValues(new Uint8Array(32))]
-      .map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    const token = newAuthToken();
     const id = crypto.randomUUID();
     const now = new Date();
     const inserted = await db.prepare(

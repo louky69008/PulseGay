@@ -63,6 +63,7 @@ export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
     const sessionUserId = await readSessionUserId(
       new Request("http://local", { headers: { cookie: cookieHeader } }),
       env.DB,
+      env.PULSEGAY_REQUIRE_VERIFIED_EMAIL === "true",
     );
     if (!sessionUserId) return null;
     const member = await env.DB.prepare(

@@ -24,12 +24,12 @@ export default function ConnexionPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(form),
       });
-      const data = await response.json() as { error?: string };
+      const data = await response.json() as { error?: string; verificationRequired?: boolean };
       if (!response.ok) {
         setError(data.error ?? "Connexion impossible.");
         return;
       }
-      router.push(destination);
+      router.push(data.verificationRequired ? "/verifier-email" : destination);
       router.refresh();
     } catch {
       setError("Connexion impossible.");

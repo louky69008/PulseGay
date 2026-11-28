@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
 import { isValidEmail, normalizeEmail, hashPassword } from "../../../../lib/auth";
 import { createSessionToken, sessionCookieHeader } from "../../../../lib/session";
+import { createResetMailer } from "../../../../lib/reset-mail";
+import { sendEmailVerification } from "../../../../lib/email-verification";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +62,11 @@ async function endpoint(request: Request) {
     return Response.json({ error: "Un compte existe déjà avec cette adresse e-mail." }, { status: 409, headers: responseHeaders });
   }
 
+  const mailer = createResetMailer({ apiKey: env.BREVO_API_KEY, sender: env.PULSEGAY_MAIL_FROM,
+    publicUrl: env.PULSEGAY_PUBLIC_URL, allowLoopback: process.env.NODE_ENV !== "production" }, "verification");
+  if (env.PULSEGAY_REQUIRE_VERIFIED_EMAIL === "true" && !mailer) {
+    return Response.json({ error: "La vérification des adresses est momentanément indisponible. Réessaie plus tard." }, { status: 503, headers: responseHeaders });
+  }
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   const passwordHash = await hashPassword(password);
@@ -70,13 +77,14 @@ async function endpoint(request: Request) {
     )
       .bind(id, email, passwordHash, pseudo, birthdate, city, "", now, now, 1, "", "", "", "")
       .run();
-  } catch (error) {
+  } catch {
     return Response.json({ error: "Ce pseudo est déjà pris." }, { status: 409, headers: responseHeaders });
   }
 
+  const verification = await sendEmailVerification(env.DB, id, mailer);
   const token = await createSessionToken(id);
   return Response.json(
-    { ok: true, userId: id },
+    { ok: true, userId: id, verification, verificationRequired: env.PULSEGAY_REQUIRE_VERIFIED_EMAIL === "true" },
     {
       status: 201,
       headers: {
@@ -88,4 +96,3 @@ async function endpoint(request: Request) {
 }
 
 export const POST = endpoint;
-path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/app/api/auth/register/route.ts"

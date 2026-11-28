@@ -33,10 +33,10 @@ async function endpoint(request: Request) {
   }
 
   const member = await env.DB.prepare(
-    "SELECT id, password_hash, session_version FROM members WHERE lower(email)=?",
+    "SELECT id, password_hash, session_version, email_verified_at FROM members WHERE lower(email)=?",
   )
     .bind(email)
-    .first<{ id: string; password_hash: string | null; session_version: number }>();
+    .first<{ id: string; password_hash: string | null; session_version: number; email_verified_at: string | null }>();
 
   if (!member || !member.password_hash) {
     return Response.json({ error: "Identifiants invalides." }, { status: 401, headers: responseHeaders });
@@ -48,7 +48,7 @@ async function endpoint(request: Request) {
 
   const token = await createSessionToken(member.id, member.session_version);
   return Response.json(
-    { ok: true, userId: member.id },
+    { ok: true, userId: member.id, verificationRequired: env.PULSEGAY_REQUIRE_VERIFIED_EMAIL === "true" && !member.email_verified_at },
     {
       status: 200,
       headers: {

@@ -91,7 +91,7 @@ type SessionDatabase = {
   };
 };
 
-export async function readSessionUserId(request: Request, db: SessionDatabase): Promise<string | null> {
+export async function readSessionUserId(request: Request, db: SessionDatabase, requireVerifiedEmail = false): Promise<string | null> {
   const cookieHeader = request.headers.get("cookie") ?? "";
   const match = cookieHeader
     .split(";")
@@ -101,7 +101,8 @@ export async function readSessionUserId(request: Request, db: SessionDatabase): 
   const token = match.slice(SESSION_COOKIE.length + 1);
   const session = await verifiedSession(token);
   if (!session) return null;
-  const member = await db.prepare("SELECT session_version FROM members WHERE id=?")
-    .bind(session.userId).first<{ session_version: number }>();
-  return member && member.session_version === session.sessionVersion ? session.userId : null;
+  const member = await db.prepare("SELECT session_version,email_verified_at FROM members WHERE id=?")
+    .bind(session.userId).first<{ session_version: number; email_verified_at: string | null }>();
+  return member && member.session_version === session.sessionVersion &&
+    (!requireVerifiedEmail || Boolean(member.email_verified_at)) ? session.userId : null;
 }

@@ -17,6 +17,7 @@ export const members = sqliteTable(
     email: text().unique(),
     password_hash: text(),
     session_version: integer().notNull().default(0),
+    email_verified_at: text(),
     pseudo: text().notNull(),
     birthdate: text().notNull(),
     city: text().notNull(),
@@ -45,6 +46,23 @@ export const members = sqliteTable(
   (t) => [
     uniqueIndex("member_pseudo").on(sql`lower(${t.pseudo})`),
     check("member_show_age", sql`${t.show_age} IN (0,1)`),
+  ],
+);
+
+export const emailVerifications = sqliteTable(
+  "email_verifications",
+  {
+    id: text().primaryKey(),
+    member_id: text().notNull().references(() => members.id, { onDelete: "cascade" }),
+    email: text().notNull(),
+    token_hash: text().notNull(),
+    expires_at: text().notNull(),
+    used_at: text(),
+    created_at: text().notNull(),
+  },
+  (t) => [
+    index("email_verifications_member").on(t.member_id, t.created_at),
+    uniqueIndex("email_verifications_token").on(t.token_hash),
   ],
 );
 
