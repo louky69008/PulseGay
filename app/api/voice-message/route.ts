@@ -1,5 +1,8 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
+import { subscriptionRights } from "../../../lib/subscriptions";
+import { mediaAccount, canAccessMessage } from "../../../lib/media-access";
+import type { Database } from "../../../lib/pulse";
 
 export const dynamic = "force-dynamic";
 
@@ -19,12 +22,10 @@ async function endpoint(request: Request) {
   if (!user) {
     return Response.json({ error: "Connecte-toi à PulseGay pour continuer." }, { status: 401, headers: responseHeaders });
   }
-  const account = await (env.DB as unknown as { prepare: (sql: string) => { bind: (v: string) => { first: () => Promise<{ subscription_tier: string; role: string } | null> } } }).prepare("SELECT subscription_tier, role FROM members WHERE id=?")
-    .bind(user.userId)
-    .first();
-  const tier = String(account?.subscription_tier ?? "free");
-  const isAdminRole = String(account?.role ?? "member") === "admin";
-  if (!isAdminRole && tier !== "plus" && tier !== "gold") {
+  const db = env.DB as unknown as Database;
+  const account = await mediaAccount(db, user.userId);
+  if (!account) return Response.json({ error: "Profil adulte requis." }, { status: 403, headers: responseHeaders });
+  if (request.method === "POST" && !subscriptionRights(account).voice) {
     return Response.json(
       { error: "Les messages vocaux nécessitent l’abonnement Essentiel ou Libre." },
       { status: 403, headers: responseHeaders },
@@ -32,6 +33,7 @@ async function endpoint(request: Request) {
   }
 
   if (request.method === "POST") {
+    if (request.headers.get("origin") !== new URL(request.url).origin) return Response.json({ error: "Origine refusée." }, { status: 403, headers: responseHeaders });
     const formData = await request.formData().catch(() => null);
     if (!formData) {
       return Response.json({ error: "Format invalide." }, { status: 400, headers: responseHeaders });
@@ -47,6 +49,9 @@ async function endpoint(request: Request) {
       return Response.json({ error: "Le fichier ne doit pas dépasser 10 Mo." }, { status: 422, headers: responseHeaders });
     }
 
+    if (!await canAccessMessage(db, user.userId, messageId, matchMessageId, true)) {
+      return Response.json({ error: "Message introuvable ou accès refusé." }, { status: 404, headers: responseHeaders });
+    }
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     const bytes = await file.arrayBuffer();
@@ -67,17 +72,17 @@ async function endpoint(request: Request) {
       return Response.json({ error: "ID requis." }, { status: 400, headers: responseHeaders });
     }
     const row = await env.DB.prepare(
-      "SELECT audio, content_type, sender_id FROM voice_messages WHERE id = ?",
+      "SELECT audio, content_type, sender_id, message_id, match_message_id FROM voice_messages WHERE id = ?",
     )
       .bind(id)
-      .first<{ audio: ArrayBuffer; content_type: string; sender_id: string }>();
-    if (!row) {
+      .first<{ audio: ArrayBuffer; content_type: string; sender_id: string; message_id: string | null; match_message_id: string | null }>();
+    if (!row || !await canAccessMessage(db, user.userId, row.message_id, row.match_message_id)) {
       return Response.json({ error: "Message vocal introuvable." }, { status: 404, headers: responseHeaders });
     }
     return new Response(row.audio, {
       headers: {
         "Content-Type": row.content_type,
-        "Cache-Control": "private, max-age=3600",
+        ...responseHeaders,
       },
     });
   }

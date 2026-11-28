@@ -194,6 +194,8 @@ export const SUBSCRIPTION_PLANS = [
       "Photos éphémères : 5 par jour (disparaissent 10 s après envoi)",
       "Accusés de lecture des messages",
       "Phrases personnelles à enregistrer",
+      "Messages vocaux",
+      "Albums privés et profils complets",
       "Phrases prédéfinies dans le chat",
       "Mode incognito",
       "Qui a vu mon profil en détail",

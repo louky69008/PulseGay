@@ -1,5 +1,8 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
+import { mediaAccount, canAccessAlbum } from "../../../lib/media-access";
+import { subscriptionRights } from "../../../lib/subscriptions";
+import type { Database } from "../../../lib/pulse";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +23,10 @@ async function endpoint(request: Request) {
     return Response.json({ error: "Connecte-toi à PulseGay pour continuer." }, { status: 401, headers: responseHeaders });
   }
 
+  const db = env.DB as unknown as Database;
+  const account = await mediaAccount(db, user.userId);
+  if (!account || !subscriptionRights(account).privateAlbums) return Response.json({ error: "Les albums privés nécessitent Essentiel ou Libre." }, { status: 403, headers: responseHeaders });
+  if (request.method === "POST" && request.headers.get("origin") !== new URL(request.url).origin) return Response.json({ error: "Origine refusée." }, { status: 403, headers: responseHeaders });
   const url = new URL(request.url);
 
   if (request.method === "GET") {
@@ -31,7 +38,7 @@ async function endpoint(request: Request) {
       )
         .bind(targetId, user.userId)
         .first<{ id: string }>();
-      if (!album) {
+      if (!album || !await canAccessAlbum(db, user.userId, targetId, user.userId)) {
         return Response.json({ error: "Album introuvable ou accès refusé." }, { status: 404, headers: responseHeaders });
       }
       const photos = await env.DB.prepare(
@@ -59,11 +66,13 @@ async function endpoint(request: Request) {
     )
       .bind(user.userId)
       .all<{ id: string; owner_id: string; pseudo: string }>();
-    return Response.json({ albums: albums.results }, { headers: responseHeaders });
+    const allowed = await Promise.all(albums.results.map(async (album) =>
+      await canAccessAlbum(db, user.userId, album.owner_id, user.userId) ? album : null));
+    return Response.json({ albums: allowed.filter(Boolean) }, { headers: responseHeaders });
   }
 
   if (request.method === "POST") {
-    const formData = await request.formData().catch(() => null);
+    const formData = request.headers.get("content-type")?.startsWith("multipart/form-data") ? await request.formData().catch(() => null) : null;
     if (formData) {
       // Upload photo to album
       const file = formData.get("file") as File | null;
@@ -73,11 +82,11 @@ async function endpoint(request: Request) {
       }
       // Verify ownership
       const album = await env.DB.prepare(
-        "SELECT owner_id FROM private_albums WHERE id = ?",
+        "SELECT owner_id,granted_to FROM private_albums WHERE id = ?",
       )
         .bind(albumId)
-        .first<{ owner_id: string }>();
-      if (!album || album.owner_id !== user.userId) {
+        .first<{ owner_id: string; granted_to: string }>();
+      if (!album || album.owner_id !== user.userId || !await canAccessAlbum(db, user.userId, album.owner_id, album.granted_to)) {
         return Response.json({ error: "Accès refusé." }, { status: 403, headers: responseHeaders });
       }
       if (file.size > 5 * 1024 * 1024) {
@@ -105,6 +114,9 @@ async function endpoint(request: Request) {
     if (!targetId || targetId === user.userId) {
       return Response.json({ error: "Membre cible invalide." }, { status: 422, headers: responseHeaders });
     }
+    const target = await mediaAccount(db, targetId);
+    const blocked = await env.DB.prepare("SELECT 1 FROM blocks WHERE (author_id=?1 AND target_id=?2) OR (author_id=?2 AND target_id=?1)").bind(user.userId, targetId).first();
+    if (!target || blocked) return Response.json({ error: "Membre indisponible." }, { status: 404, headers: responseHeaders });
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     try {
@@ -124,4 +136,3 @@ async function endpoint(request: Request) {
 
 export const GET = endpoint;
 export const POST = endpoint;
-path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/app/api/album/route.ts"

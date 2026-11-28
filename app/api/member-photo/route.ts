@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
-import { dailyEphemeralCount, EPHEMERAL_TTL_MS, ephemeralLimit, type Database, profilePhotos } from "../../../lib/pulse";
+import { mediaAccount } from "../../../lib/media-access";
+import { type Database, profilePhotos } from "../../../lib/pulse";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,7 @@ async function endpoint(request: Request) {
     return Response.json({ error: "Connecte-toi à PulseGay pour continuer." }, { status: 401, headers: responseHeaders });
   }
   const db = env.DB as unknown as Database;
+  if (!await mediaAccount(db, user.userId)) return Response.json({ error: "Profil adulte requis." }, { status: 403, headers: responseHeaders });
 
   if (request.method === "POST") {
     const formData = await request.formData().catch(() => null);
@@ -42,10 +44,6 @@ async function endpoint(request: Request) {
     if (!file.type.startsWith(isVideo ? "video/" : "image/")) {
       return Response.json({ error: "Type de fichier invalide." }, { status: 422, headers: responseHeaders });
     }
-    const account = await db
-      .prepare("SELECT subscription_tier, role FROM members WHERE id=?")
-      .bind(user.userId)
-      .first<{ subscription_tier: string; role: string }>();
     const existing = await profilePhotos(db, user.userId);
     const existingVideos = existing.filter((p) => p.is_video).length;
     const hasVideo = existing.some((p) => p.is_video);
@@ -93,13 +91,15 @@ async function endpoint(request: Request) {
     )
       .bind(id)
       .first<{ image: ArrayBuffer; content_type: string; member_id: string }>();
-    if (!row || row.member_id !== user.userId) {
+    const blocked = row && await db.prepare("SELECT 1 FROM blocks WHERE (author_id=?1 AND target_id=?2) OR (author_id=?2 AND target_id=?1)")
+      .bind(user.userId, row.member_id).first();
+    if (!row || blocked) {
       return Response.json({ error: "Photo introuvable." }, { status: 404, headers: responseHeaders });
     }
     return new Response(row.image, {
       headers: {
         "Content-Type": row.content_type,
-        "Cache-Control": "private, max-age=3600",
+        ...responseHeaders,
       },
     });
   }
@@ -110,8 +110,3 @@ async function endpoint(request: Request) {
 export const GET = endpoint;
 export const POST = endpoint;
 export const DELETE = endpoint;
-
-// Keep the EPHEMERAL_TTL_MS import referenced (photos d'échanges utilisent le TTL éphémère).
-void EPHEMERAL_TTL_MS;
-void ephemeralLimit;
-void dailyEphemeralCount;

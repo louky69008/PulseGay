@@ -30,11 +30,11 @@ import {
   SUBSCRIPTION_PLANS,
   TRIBES,
   parseProfileDetails,
-  canViewReadReceipts,
   type ProfileDetails,
   type SubscriptionTier,
 } from "../lib/profile-options";
 import { socialHref } from "../lib/social-links";
+import { subscriptionRights, type SubscriptionRights } from "../lib/subscriptions";
 import "./matches.css";
 
 type Account = {
@@ -57,6 +57,7 @@ type Account = {
   distance?: number | null;
   details?: ProfileDetails;
   subscriptionTier?: SubscriptionTier;
+  rights?: SubscriptionRights;
   subscriptionUntil?: string | null;
   incognito?: boolean;
   role?: string;
@@ -134,7 +135,7 @@ type Message = {
   read_at?: string | null;
   created_at: string;
 };
-type ApiResponse = Partial<Data> & { error?: string; messages?: Message[]; typingPeer?: boolean; translation?: string | null };
+type ApiResponse = Partial<Data> & { error?: string; messages?: Message[]; typingPeer?: boolean; translation?: string | null; rights?: SubscriptionRights & { canSendText: boolean } };
 type ClosedMatchMessage = { id: string; pseudo: string; created_at: string };
 type ProfileDraft = {
   pseudo: string;
@@ -352,6 +353,7 @@ export default function PulseApp({
   const [messages, setMessages] = useState<Message[]>([]);
   const [chatBody, setChatBody] = useState("");
   const [chatRevision, setChatRevision] = useState(0);
+  const [chatCanSendText, setChatCanSendText] = useState<boolean | null>(null);
   const [typingPeer, setTypingPeer] = useState(false);
   const [translations, setTranslations] = useState<Record<string, string>>({});
   const [showGifPicker, setShowGifPicker] = useState(false);
@@ -448,7 +450,7 @@ export default function PulseApp({
   useEffect(() => {
     if (preview) return;
     if (loading || busy || !data.account?.id || selectedChat || selectedMatch ||
-        !["members", "likes", "messages"].includes(tab)) return;
+        !["members", "likes", "messages", "profile"].includes(tab)) return;
     const controller = new AbortController();
     let inFlight = false;
     const refresh = () => {
@@ -585,6 +587,7 @@ export default function PulseApp({
     chatSession.current++;
     setSelectedMatch(null);
     setSelectedChat(id);
+    setChatCanSendText(null);
     setMessages(preview ? [
       { id: "preview-chill-message", sender_id: "milo", body: "Bonjour, je serais partant pour cette sortie.", created_at: new Date().toISOString() },
     ] : []);
@@ -596,6 +599,7 @@ export default function PulseApp({
     chatSession.current++;
     setSelectedChat(null);
     setSelectedMatch(id);
+    setChatCanSendText(null);
     setMessages(preview ? [
       { id: "preview-match-message", sender_id: id, body: "On se retrouve samedi ?", created_at: new Date().toISOString() },
     ] : []);
@@ -631,7 +635,7 @@ export default function PulseApp({
       if (!controller.signal.aborted) setProfileDetailsFailed(true);
     });
     return () => controller.abort();
-  }, [preview, selectedProfile]);
+  }, [preview, selectedProfile, data.account?.subscriptionTier]);
   useEffect(() => {
     if (selectedMatch && !data.matches.some((match) => match.id === selectedMatch)) {
       const timer = window.setTimeout(closeChat, 0);
@@ -663,10 +667,18 @@ export default function PulseApp({
             }
             return;
           }
-          const next = result.messages ?? [];
+          if (result.rights) {
+            setChatCanSendText(result.rights.canSendText);
+            const updatedRights = result.rights;
+            setData((previous) => previous.account ? ({ ...previous, account: {
+              ...previous.account, subscriptionTier: updatedRights.tier, rights: updatedRights,
+            } }) : previous);
+          }
+          const next = (result.messages ?? []).map((message) => ({ ...message,
+            body: message.kind === "photo" ? "📷 Photo" : message.kind === "voice" ? "🎤 Message vocal" : message.body,
+          }));
           setMessages((previous) =>
-            previous.length === next.length &&
-            previous.every((message, index) => message.id === next[index]?.id)
+            JSON.stringify(previous) === JSON.stringify(next)
               ? previous
               : next,
           );
@@ -696,7 +708,7 @@ export default function PulseApp({
       return;
     }
     const ok = await act(
-      { action: "profile", ...profile },
+      { action: "profile", ...profile, details: { ...profile.details, incognito: rights.incognito && profile.details.incognito } },
       "Profil enregistré.",
     );
     if (ok) {
@@ -725,19 +737,20 @@ export default function PulseApp({
     ].slice(0, 3));
   const removeTrip = (index: number) =>
     setDetail("travel", profile.details.travel.filter((_, tripIndex) => tripIndex !== index));
-  const subscriptionTier = (data.account?.subscriptionTier ?? "free") as SubscriptionTier;
+  const rights = data.account?.rights ?? subscriptionRights({ subscription_tier: data.account?.subscriptionTier,
+    subscription_until: data.account?.subscriptionUntil, role: data.account?.role });
+  const subscriptionTier = rights.tier;
   const subscriptionPlan =
     SUBSCRIPTION_PLANS.find((plan) => plan.id === subscriptionTier) ?? SUBSCRIPTION_PLANS[0];
-  const subscriptionActive =
-    subscriptionTier !== "free" || data.account?.role === "admin";
+  const subscriptionActive = rights.paid;
   const isAdminAccount = data.account?.role === "admin";
   const isFreeTier = subscriptionTier === "free" && !isAdminAccount;
-  const showReadReceipts = canViewReadReceipts(subscriptionTier, data.account?.role);
+  const showReadReceipts = rights.readReceipts;
   const matchSentCount = selectedMatch
     ? messages.filter((m) => m.sender_id === data.account?.id).length
     : 0;
-  const canWriteText = !isFreeTier && !(subscriptionTier === "plus" && matchSentCount >= 1 && !isAdminAccount);
-  const isGoldTier = subscriptionTier === "gold" && !isAdminAccount;
+  const canWriteText = preview ? rights.textLimit === null || matchSentCount < rights.textLimit : chatCanSendText === true;
+  const isGoldTier = rights.unlimited;
   const onCreate = async (event: FormEvent) => {
     event.preventDefault();
     if (!create.starts_at) return;
@@ -778,11 +791,7 @@ export default function PulseApp({
     const trimmed = body.trim();
     const chatId = selectedMatch ?? selectedChat;
     if (!chatId || !trimmed || !canChat) return;
-    if (isFreeTier && !trimmed.startsWith("📷 Photo") && matchSentCount >= 1) {
-      setError("Le compte gratuit peut envoyer un seul message. L’abonnement Essentiel ou Libre débloque la suite.");
-      return;
-    }
-    if (!isAdminAccount && subscriptionTier === "plus" && matchSentCount >= 1) {
+    if (!canWriteText) {
       setError("Le chat texte nécessite l’abonnement Libre. Activez un abonnement pour écrire davantage.");
       return;
     }
@@ -805,19 +814,19 @@ export default function PulseApp({
     if (ok) {
       setChatBody("");
       setChatRevision((revision) => revision + 1);
-      if (selectedMatch) void act({ action: "typing", id: selectedMatch, typing: false }, "");
+      if (selectedMatch && rights.typing) void act({ action: "typing", id: selectedMatch, typing: false }, "");
     } else if (selectedMatch) {
       closeChat();
       void load(false);
     }
   };
   const onUnsend = async (m: Message) => {
-    if (!selectedMatch || subscriptionTier !== "gold") return;
+    if (!selectedMatch || !rights.unsend) return;
     const ok = await act({ action: "unsend", id: selectedMatch, messageId: m.id }, "");
     if (ok) setMessages((prev) => prev.filter((x) => x.id !== m.id));
   };
   const onTranslate = async (m: Message) => {
-    if (!selectedMatch || subscriptionTier !== "gold") return;
+    if (!selectedMatch || !rights.translate) return;
     setBusy(true);
     setError("");
     try {
@@ -855,30 +864,24 @@ export default function PulseApp({
       return;
     }
     const session = chatSession.current;
-    const ok = await act(
-      { action: selectedMatch ? "send-match" : "send", id: chatId, body: "📷 Photo", kind: "text" },
-      "Message envoyé.",
-    );
-    if (session !== chatSession.current) return;
-    if (!ok) {
-      if (selectedMatch) closeChat();
-      return;
-    }
-    await load(false);
-    const lastMessage = messages[messages.length - 1];
-    if (!lastMessage) return;
-    const formData = new FormData();
-    formData.append("file", file);
-    if (selectedMatch) {
-      formData.append("match_message_id", lastMessage.id);
-    } else {
-      formData.append("message_id", lastMessage.id);
-    }
     try {
-      await fetch("/api/chat-attachment", { method: "POST", body: formData });
+      const created = await fetch("/api/pulse", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: selectedMatch ? "send-match" : "send", id: chatId, kind: "photo" }) });
+      const message = await created.json() as { messageId?: string; error?: string };
+      if (session !== chatSession.current) return;
+      if (!created.ok || !message.messageId) { setError(message.error ?? "Impossible de préparer la photo."); return; }
+      const formData = new FormData();
+      formData.append("file", file);
+      if (selectedMatch) {
+        formData.append("match_message_id", message.messageId);
+      } else {
+        formData.append("message_id", message.messageId);
+      }
+      const upload = await fetch("/api/chat-attachment", { method: "POST", body: formData });
+      if (!upload.ok) { const result = await upload.json() as { error?: string }; setError(result.error ?? "Photo non envoyée."); }
       setChatRevision((revision) => revision + 1);
     } catch {
-      // ignore
+      setError("La photo n’a pas pu être envoyée.");
     }
   };
 
@@ -897,7 +900,7 @@ export default function PulseApp({
           action: selectedMatch ? "send-match" : "send",
           id: chatId,
           body: "🎤 Message vocal",
-          kind: "text",
+          kind: "voice",
         }),
       });
       const result = (await response.json()) as { messageId?: string; error?: string };
@@ -1050,7 +1053,7 @@ export default function PulseApp({
     }
   };
   const loadProfileViews = async () => {
-    if (preview) return;
+    if (preview || !rights.profileViews) return;
     try {
       const response = await fetch("/api/pulse?viewed-me=1", { cache: "no-store" });
       if (!response.ok) throw new Error("Chargement impossible");
@@ -1065,7 +1068,7 @@ export default function PulseApp({
     if (tab !== "profile") return;
     const timer = window.setTimeout(() => void loadProfileViews(), 0);
     return () => window.clearTimeout(timer);
-  }, [tab, data.account?.id, preview]);
+  }, [tab, data.account?.id, rights.profileViews, preview]);
   const onReport = async (event: FormEvent) => {
     event.preventDefault();
     if (!reportTarget || !reportReason.trim()) return;
@@ -1105,7 +1108,7 @@ export default function PulseApp({
 
   const onSavePhrase = async () => {
     const draft = phraseDraft.trim();
-    if (preview || busy || !draft || !canWriteText) return;
+    if (preview || busy || !draft || !rights.savedPhrases) return;
     const response = await fetch("/api/pulse", {
       method: "POST",
       headers: {
@@ -1737,6 +1740,7 @@ export default function PulseApp({
             )}
             {tab === "members" && (
               <Discovery
+                key={subscriptionTier}
                 members={data.members}
                 ownId={data.account.id}
                 ownCity={data.account.city}
@@ -1909,7 +1913,7 @@ export default function PulseApp({
                 </div>
                 <section className="profile-views" aria-labelledby="profile-views-title">
                   <h3 id="profile-views-title">Qui a vu mon profil</h3>
-                  {profileViews.length ? (
+                  {!rights.profileViews ? <p className="app-empty">Réservé aux formules Essentiel et Libre.</p> : profileViews.length ? (
                     <ul>
                       {profileViews.map((view) => (
                         <li key={view.id + view.viewed_at}>
@@ -2355,7 +2359,7 @@ export default function PulseApp({
                     <label className="consent-label">
                       <input
                         type="checkbox"
-                        checked={profile.details.incognito}
+                        checked={rights.incognito && profile.details.incognito}
                         disabled={!subscriptionActive}
                         onChange={(event) => setDetail("incognito", event.target.checked)}
                       />
@@ -2660,7 +2664,7 @@ export default function PulseApp({
                             >
                               Copier
                             </button>
-                            {subscriptionTier === "gold" && m.sender_id === data.account?.id && (
+                            {rights.unsend && m.sender_id === data.account?.id && (
                               <button className="chat-copy" type="button" onClick={() => void onUnsend(m)}>
                                 Annuler
                               </button>
@@ -2682,7 +2686,7 @@ export default function PulseApp({
                               </button>
                             )}
                           </div>
-                          {translations[m.id] ? <small>Traduction : {translations[m.id]}</small> : null}
+                          {rights.translate && translations[m.id] ? <small>Traduction : {translations[m.id]}</small> : null}
                         </div>
                       ))
                     ) : (
@@ -2724,13 +2728,13 @@ export default function PulseApp({
                       <small>GIF fournis par Tenor.</small>
                     </div>
                   )}
-                  {typingPeer && (
+                  {rights.typing && typingPeer && (
                     <p className="typing-line">👤 est en train d’écrire…</p>
                   )}
-                  {(isFreeTier || (subscriptionTier === "plus" && matchSentCount >= 1)) && (
+                  {!canWriteText && chatCanSendText !== null && (
                     <p className="typing-line">
                       {isFreeTier
-                        ? "Le chat texte nécessite un abonnement Essentiel ou Libre."
+                        ? "Le premier message gratuit a été utilisé. Libre permet de continuer."
                         : "Le chat texte nécessite l’abonnement Libre. Activez un abonnement pour écrire davantage."}
                     </p>
                   )}
@@ -2738,7 +2742,7 @@ export default function PulseApp({
                     <select
                       aria-label="Phrases prédéfinies"
                       defaultValue=""
-                      disabled={busy || !canChat || !canWriteText}
+                      disabled={busy || !canChat || !canWriteText || !rights.savedPhrases}
                       onChange={(e) => {
                         const value = e.target.value;
                         if (value) void sendMessage(value);
@@ -2752,14 +2756,14 @@ export default function PulseApp({
                         </option>
                       ))}
                     </select>
-                    {!isFreeTier && (
+                    {rights.savedPhrases && (
                       <div className="personal-phrases" aria-label="Phrases personnelles">
                         <input
                           aria-label="Phrase personnelle à enregistrer"
                           placeholder="Phrase à enregistrer dans le chat"
                           value={phraseDraft}
                           maxLength={100}
-                          disabled={busy || !canWriteText}
+                          disabled={busy || !rights.savedPhrases}
                           onChange={(e) => setPhraseDraft(e.target.value.slice(0, 100))}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
@@ -2770,7 +2774,7 @@ export default function PulseApp({
                         />
                         <button
                           type="button"
-                          disabled={busy || !phraseDraft.trim() || !canWriteText}
+                          disabled={busy || !phraseDraft.trim() || !rights.savedPhrases}
                           onClick={() => void onSavePhrase()}
                         >
                           Enregistrer
@@ -2819,7 +2823,7 @@ export default function PulseApp({
                         }}
                       />
                     </label>
-                    <button type="button" disabled={busy || !canWriteText} onClick={toggleRecording}>
+                    <button type="button" disabled={busy || !rights.voice} onClick={toggleRecording}>
                       {recording ? "⏹️" : "🎤"}
                     </button>
                     <button
@@ -2948,7 +2952,7 @@ export default function PulseApp({
                   {profilePerson.distance != null && (
                     <p>À {profilePerson.distance} km</p>
                   )}
-                  {profilePerson.viewedMe && (
+                  {rights.profileViews && profilePerson.viewedMe && (
                     <p className="profile-viewed-me">👀 A consulté ton profil</p>
                   )}
                 </div>
@@ -3002,7 +3006,7 @@ export default function PulseApp({
                         ))}
                       </dl>
                     )}
-                    <ProfileSections details={profilePerson.details} />
+                    <ProfileSections details={rights.fullProfile ? profilePerson.details : null} />
                   </>
                 )}
                 {selectedProfileMember && (

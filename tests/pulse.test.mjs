@@ -56,7 +56,7 @@ function fixture() {
           }
         : {},
     );
-    const response = await handlePulse(request, db, id);
+    const response = await handlePulse(request, db, id, async () => "Traduction simulée");
     return [response.status, await response.json()];
   };
   call.portrait = (
@@ -104,7 +104,7 @@ const profile = (pseudo, birthdate = "1998-03-18") => ({
 });
 
 const setTier = (call, id, tier) =>
-  call.sql.prepare("UPDATE members SET subscription_tier=?, subscription_until=? WHERE id=?").run(tier, new Date().toISOString(), id);
+  call.sql.prepare("UPDATE members SET subscription_tier=?, subscription_until=? WHERE id=?").run(tier, new Date(Date.now() + 30 * 86_400_000).toISOString(), id);
 
 test("la migration du profil conserve les comptes déjà inscrits", () => {
   const sql = new DatabaseSync(":memory:");
@@ -707,6 +707,7 @@ test("le profil étendu respecte la visibilité, les vues et le mode incognito",
   const call = fixture();
   await call("a", profile("Alpha"));
   await call("b", profile("Bravo"));
+  setTier(call, "a", "plus");
   const extended = {
     action: "profile",
     pseudo: "Bravo",
@@ -762,10 +763,10 @@ test("le profil étendu respecte la visibilité, les vues et le mode incognito",
   assert.equal(hidden.details.music, null);
 
   const reverse = (await call("b", undefined, "?member=a"))[1].member;
-  assert.equal(reverse.viewedMe, true);
+  assert.equal(reverse.viewedMe, false); // Gratuit ne voit pas ses visiteurs.
 });
 
-test("le compte gratuit envoie un seul message, puis Essentiel un seul de plus", async () => {
+test("Gratuit et Essentiel limitent à un message par discussion, Libre permet de continuer", async () => {
   const call = fixture();
   for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"]])
     await call(id, profile(name));
@@ -885,6 +886,8 @@ test("l’indicateur de frappe nécessite l’abonnement Sans Limite", async () 
   assert.equal((await call("a", { action: "typing", id: "b", typing: true }))[0], 403);
   await setTier(call, "a", "gold");
   assert.equal((await call("a", { action: "typing", id: "b", typing: true }))[0], 200);
+  assert.equal((await call("b", undefined, "?match=a"))[1].typingPeer, false);
+  setTier(call, "b", "gold");
   assert.equal((await call("b", undefined, "?match=a"))[1].typingPeer, true);
 });
 

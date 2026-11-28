@@ -15,11 +15,10 @@ import {
   TRIBES,
   LOOKING_FOR_OPTIONS,
   parseProfileDetails,
-  canViewReadReceipts,
 } from "./profile-options.ts";
 import { tasteScore } from "./recommandations.ts";
-import { isAdmin } from "./roles.ts";
 import { callGemini } from "./ai.ts";
+import { subscriptionRights, paidSubscriptionSql, type SubscriptionRights } from "./subscriptions.ts";
 
 /** Durée de validité des photos éphémères dans les discussions (auto-effacement ~10 s). */
 export const EPHEMERAL_TTL_MS = 10_000;
@@ -31,8 +30,7 @@ export const EPHEMERAL_TTL_MS = 10_000;
  *   - Sans Limite (gold) et administrateur : illimité
  */
 export function ephemeralLimit(tier: string, role: string): number | null {
-  if (isAdmin(role)) return null;
-  return tier === "plus" ? 5 : 2;
+  return subscriptionRights({ subscription_tier: tier, role }).ephemeralLimit;
 }
 
 /** Nombre de photos éphémères j’ai envoyées aujourd’hui. */
@@ -73,14 +71,16 @@ export async function profilePhotos(db: Database, id: string): Promise<ProfilePh
 }
 export async function profilePhotosByMembers(db: Database, ids: string[]): Promise<Map<string, ProfilePhoto[]>> {
   const result = new Map<string, ProfilePhoto[]>();
-  const rows = await db
-    .prepare(
-      `SELECT member_id, id, content_type, is_video, order_idx FROM member_photos
-       WHERE member_id IN (${ids.map(() => "?").join(",")}) ORDER BY member_id, order_idx, created_at LIMIT 120`,
-    )
-    .bind(...ids)
-    .all<{ member_id: string; id: string; content_type: string; is_video: number; order_idx: number }>();
-  for (const r of rows.results) {
+  const rows: { member_id: string; id: string; content_type: string; is_video: number; order_idx: number }[] = [];
+  // D1 accepte au plus 100 paramètres liés par requête.
+  for (let start = 0; start < ids.length; start += 90) {
+    const batch = ids.slice(start, start + 90);
+    const page = await db.prepare(`SELECT member_id,id,content_type,is_video,order_idx FROM member_photos
+      WHERE member_id IN (${batch.map(() => "?").join(",")}) ORDER BY member_id,order_idx,created_at`)
+      .bind(...batch).all<(typeof rows)[number]>();
+    rows.push(...page.results);
+  }
+  for (const r of rows) {
     const list = result.get(String(r.member_id)) ?? [];
     if (list.length >= 7) continue;
     list.push({
@@ -126,37 +126,12 @@ class HttpError extends Error {
   }
 }
 
-async function paidMessagesUsed(
-  query: (sql: string, ...values: (string | number | null)[]) => Statement,
-  table: "messages" | "match_messages",
-  peerColumn: "application_id" | "recipient_id",
-  peerId: string,
-  viewerId: string,
-  since: unknown,
-) {
-  const start = typeof since === "string" && since ? since : "1970-01-01T00:00:00.000Z";
-  const used = await query(
-    `SELECT COUNT(*) AS n FROM ${table} WHERE ${peerColumn}=?1 AND sender_id=?2 AND created_at>=?3`,
-    peerId,
-    viewerId,
-    start,
-  ).first<{ n: number }>();
-  return Number(used?.n ?? 0) >= 1;
-}
-
-async function firstFreeMessage(
-  query: (sql: string, ...values: (string | number | null)[]) => Statement,
-  table: "messages" | "match_messages",
-  peerColumn: "application_id" | "recipient_id",
-  peerId: string,
-  viewerId: string,
-) {
-  const used = await query(
-    `SELECT COUNT(*) AS n FROM ${table} WHERE ${peerColumn}=?1 AND sender_id=?2`,
-    peerId,
-    viewerId,
-  ).first<{ n: number }>();
-  return Number(used?.n ?? 0) === 0;
+async function chatRights(db: Database, rights: SubscriptionRights, viewerId: string, peerId: string, match: boolean) {
+  const table = match ? "match_messages" : "messages";
+  const column = match ? "recipient_id" : "application_id";
+  const used = await db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column}=? AND sender_id=? AND kind IN ('text','position','gif')`)
+    .bind(peerId, viewerId).first<{ n: number }>();
+  return { ...rights, canSendText: rights.textLimit === null || Number(used?.n ?? 0) < rights.textLimit };
 }
 
 function fail(status: number, message: string): never {
@@ -287,6 +262,7 @@ export async function handlePulse(
   request: Request,
   db: Database,
   viewerId: string | null,
+  translateMessage: (prompt: string) => Promise<string | null> = callGemini,
 ) {
   if (!viewerId)
     return json({ error: "Connecte-toi à PulseGay pour continuer." }, 401);
@@ -329,6 +305,15 @@ export async function handlePulse(
       "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.facebook_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.details,m.subscription_tier,m.subscription_until,m.incognito,m.hide_online,m.role,m.joined_at,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
       viewerId,
     ).first();
+    const rights = subscriptionRights(account);
+    if (account) account.subscription_tier = rights.tier;
+    // Les options conservées en base ne restent pas actives après rétrogradation/expiration.
+    if (account && !rights.incognito) {
+      const details = parseProfileDetails(account.details);
+      details.incognito = false;
+      account.incognito = 0;
+      account.details = JSON.stringify(details);
+    }
     const url = new URL(request.url);
     const data = request.method === "POST" ? await payload(request) : null;
 
@@ -378,8 +363,7 @@ export async function handlePulse(
         fail(422, "Le poids doit être un nombre en kilos.");
       if (details.lastTest && !/^\d{4}-\d{2}-\d{2}$/.test(details.lastTest))
         fail(422, "La date du dernier test est invalide.");
-      const tier = String(account?.subscription_tier ?? "free");
-      if (details.incognito && tier === "free" && !isAdmin(String(account?.role ?? "member")))
+      if (details.incognito && !rights.incognito)
         fail(403, "Le mode incognito est réservé aux abonnés Essentiel.");
       const detailsJson = JSON.stringify(details);
       const birthdate =
@@ -453,12 +437,12 @@ export async function handlePulse(
     }
     if (ageOf(String(account.birthdate)) < 18)
       fail(403, "PulseGay est réservé aux adultes.");
-    const showReadReceipts = canViewReadReceipts(String(account.subscription_tier ?? "free"), String(account.role ?? "member"));
+    const showReadReceipts = rights.readReceipts;
 
     if (!data && url.searchParams.has("member")) {
       const id = url.searchParams.get("member")!;
       const target = await query(
-        `SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.facebook_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.details,m.subscription_tier,m.last_seen_at,m.hide_online,m.incognito,
+        `SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.facebook_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.details,m.subscription_tier,m.subscription_until,m.role,m.last_seen_at,m.hide_online,m.incognito,
           EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo
          FROM members m WHERE m.id=?2 AND m.id<>?1 AND m.consent_at IS NOT NULL
            AND ${noBlock("m.id")}`,
@@ -467,8 +451,8 @@ export async function handlePulse(
       ).first();
       if (!target || ageOf(String(target.birthdate)) < 18)
         fail(404, "Ce membre n’existe pas ou n’est plus disponible.");
-      // Record profile view
-      await query(
+      // Une visite en mode incognito ne révèle pas l'identité du visiteur.
+      if (!rights.incognito || !Number(account.incognito)) await query(
         `INSERT INTO profile_views (viewer_id, viewed_id, viewed_at) VALUES (?, ?, ?)
          ON CONFLICT(viewer_id, viewed_id) DO UPDATE SET viewed_at = excluded.viewed_at`,
         viewerId,
@@ -496,9 +480,12 @@ export async function handlePulse(
         const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
         distance = Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
       }
+      const targetRights = subscriptionRights(target);
+      if (!targetRights.incognito) target.incognito = 0;
       const targetDetails = parseProfileDetails(target.details);
       const visibility = targetDetails.visibility;
-      const viewedMe = Boolean(
+      const fullProfile = rights.fullProfile;
+      const viewedMe = rights.profileViews && Boolean(
         await query(
           "SELECT 1 AS seen FROM profile_views WHERE viewer_id=? AND viewed_id=? LIMIT 1",
           id,
@@ -518,18 +505,18 @@ export async function handlePulse(
           healthPreference: target.health_consent_at ? String(target.health_preference ?? "") : "",
           distance,
           viewedMe,
-          gold: String(target.subscription_tier ?? "free") === "gold",
+          gold: targetRights.tier === "gold",
           lastSeenAt: hidePresence ? null : String(target.last_seen_at ?? ""),
           photos: await profilePhotos(db, id),
-          phrases: await savedPhrases(db, id),
+
           details: {
             gender: targetDetails.gender,
             genderMore: targetDetails.genderMore,
-            chatOrder: targetDetails.chatOrder,
+            chatOrder: fullProfile ? targetDetails.chatOrder : "",
             nsfw: targetDetails.nsfw,
             showBody: targetDetails.showBody,
             body:
-              visibility.body && targetDetails.showBody
+              fullProfile && visibility.body && targetDetails.showBody
                 ? {
                     height: targetDetails.height,
                     weight: targetDetails.weight,
@@ -539,18 +526,18 @@ export async function handlePulse(
                     relationship: targetDetails.relationship,
                   }
                 : null,
-            tribes: visibility.tribes ? targetDetails.tribes : [],
-            interestedTribes: visibility.tribes ? targetDetails.interestedTribes : [],
-            lookingFor: visibility.tribes ? targetDetails.lookingFor : [],
-            meetingPlaces: visibility.tribes ? targetDetails.meetingPlaces : [],
-            health: visibility.health
+            tribes: fullProfile && visibility.tribes ? targetDetails.tribes : [],
+            interestedTribes: fullProfile && visibility.tribes ? targetDetails.interestedTribes : [],
+            lookingFor: fullProfile && visibility.tribes ? targetDetails.lookingFor : [],
+            meetingPlaces: fullProfile && visibility.tribes ? targetDetails.meetingPlaces : [],
+            health: fullProfile && visibility.health
               ? {
                   hivStatus: targetDetails.hivStatus,
                   lastTest: targetDetails.lastTest,
                   protection: targetDetails.protection,
                 }
               : null,
-            travel: visibility.travel ? targetDetails.travel : [],
+            travel: fullProfile && visibility.travel ? targetDetails.travel : [],
             music: visibility.socials
               ? {
                   spotify: targetDetails.spotify,
@@ -609,7 +596,7 @@ export async function handlePulse(
         ...m,
         attachments: attachmentMap.get(String(m.id)) ?? [],
       }));
-      return json({ messages });
+      return json({ messages, rights: await chatRights(db, rights, viewerId, id, false) });
     }
 
     if (!data && url.searchParams.has("match")) {
@@ -629,19 +616,13 @@ export async function handlePulse(
         viewerId,
         id,
       );
-      const threadRow = await query(
-        "SELECT sender_id,recipient_id FROM match_messages WHERE id=?1 LIMIT 1",
-        id,
-      ).first<{ sender_id: string; recipient_id: string }>();
-      const peerId = threadRow
-        ? threadRow.sender_id === viewerId ? threadRow.recipient_id : threadRow.sender_id
-        : String(id);
+      const peerId = id;
       const peerTyping = await query(
-        "SELECT typing_at FROM members WHERE id=?1",
+        "SELECT typing_at,subscription_tier,subscription_until,role FROM members WHERE id=?1",
         peerId,
-      ).first<{ typing_at: string | null }>();
+      ).first<{ typing_at: string | null; subscription_tier: string; subscription_until: string | null; role: string }>();
       const typingPeer = Boolean(
-        peerId && peerTyping?.typing_at && Date.parse(peerTyping.typing_at) > Date.now() - 10_000,
+        subscriptionRights(peerTyping).typing && peerTyping?.typing_at && Date.parse(peerTyping.typing_at) > Date.now() - 10_000,
       );
       const messageIds = recent.map((m) => String(m.id));
       const attachments = messageIds.length
@@ -679,7 +660,10 @@ export async function handlePulse(
         ...m,
         attachments: attachmentMap.get(String(m.id)) ?? [],
       }));
-      return json({ messages, typingPeer, phrases: await savedPhrases(db, id) });
+      return json({ messages, typingPeer: rights.typing && typingPeer,
+        rights: await chatRights(db, rights, viewerId, id, true),
+        phrases: rights.savedPhrases ? await savedPhrases(db, viewerId) : [],
+      });
     }
 
     if (!data && url.searchParams.get("match-reports") === "closed") {
@@ -700,11 +684,12 @@ export async function handlePulse(
     }
 
     if (!data && url.searchParams.get("viewed-me") === "1") {
+      if (!rights.profileViews) fail(403, "Les visiteurs du profil nécessitent Essentiel ou Libre.");
       const views = await list(
         `SELECT pv.viewer_id, m.pseudo, m.city, pv.viewed_at,
           EXISTS(SELECT 1 FROM portraits p WHERE p.member_id = m.id) AS has_photo
          FROM profile_views pv JOIN members m ON m.id = pv.viewer_id
-         WHERE pv.viewed_id = ?1
+         WHERE pv.viewed_id = ?1 AND ${noBlock("m.id")}
          ORDER BY pv.viewed_at DESC LIMIT 50`,
         viewerId,
       );
@@ -783,8 +768,7 @@ export async function handlePulse(
         now,
         new Date(Date.now() - 5 * 60_000).toISOString(),
       ).run();
-      const discoveryLimit =
-        account.subscription_tier === "free" ? 50 : account.subscription_tier === "plus" ? 200 : null;
+      const discoveryLimit = rights.discoveryLimit;
       const [chills, applications, members, matches, notifications] = await Promise.all([
         list(
           `
@@ -813,11 +797,11 @@ export async function handlePulse(
         ),
         list(
           `
-          SELECT m.id,m.pseudo,m.bio,m.city,m.birthdate,m.show_age,m.tags,m.joined_at,m.last_seen_at,m.hide_online,m.incognito,m.details,
+          SELECT m.id,m.pseudo,m.bio,m.city,m.birthdate,m.show_age,m.tags,m.joined_at,m.last_seen_at,m.hide_online,m.incognito,m.details,m.subscription_tier,m.subscription_until,m.role,
             EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo,
             EXISTS(SELECT 1 FROM likes l WHERE l.author_id=?1 AND l.target_id=m.id) AS liked
           FROM members m
-          WHERE m.id<>?1 AND m.incognito=0 AND ${noBlock("m.id")}
+          WHERE m.id<>?1 AND (m.incognito=0 OR NOT ${paidSubscriptionSql("m")}) AND ${noBlock("m.id")}
           ORDER BY CASE WHEN m.city=?2 COLLATE NOCASE THEN 0 ELSE 1 END, m.pseudo${discoveryLimit ? ` LIMIT ${discoveryLimit}` : ""}
         `,
           viewerId,
@@ -856,19 +840,16 @@ export async function handlePulse(
       const likedBack = new Set<string>();
       if (members.length) {
         const back = await list(
-          `SELECT author_id AS author FROM likes WHERE target_id=?1 AND author_id IN (${members.map((_, i) => `?${i + 2}`).join(", ")})`,
+          "SELECT author_id AS author FROM likes WHERE target_id=?1",
           viewerId,
-          ...members.map((m) => String(m.id)),
         );
         for (const r of back) likedBack.add(String(r.author));
       }
+      const photosByMember = members.length ? await profilePhotosByMembers(db, members.map((m) => String(m.id))) : new Map<string, ProfilePhoto[]>();
       const ratedMembers = await Promise.all(
         members.map(async (m) => ({
-          ...memberView(m),
-          photos:
-            (await profilePhotosByMembers(db, members.map((x) => String(x.id)))).get(String(m.id)) ??
-            [],
-          details: parseProfileDetails(m.details),
+          ...memberView({ ...m, incognito: subscriptionRights(m).incognito ? m.incognito : 0 }),
+          photos: photosByMember.get(String(m.id)) ?? [],
           score: tasteScore(viewerDetails, parseProfileDetails(m.details), {
             mutualLike: Boolean(m.liked) && likedBack.has(String(m.id)),
             tier: String(account.subscription_tier ?? "free"),
@@ -919,7 +900,8 @@ export async function handlePulse(
           subscriptionUntil: account.subscription_until ? String(account.subscription_until) : null,
           incognito: Number(account.incognito) !== 0,
           role: String(account.role ?? "member"),
-          phrases: account ? await savedPhrases(db, String(account.id)) : [],
+          rights,
+          phrases: rights.savedPhrases ? await savedPhrases(db, String(account.id)) : [],
           photos: account ? await profilePhotos(db, String(account.id)) : [],
         },
         chills: chills.map(({ address, ...chill }) =>
@@ -978,7 +960,7 @@ export async function handlePulse(
       return json({ ok: true });
     }
 
-    const id = value(data, "id", "L’identifiant", 256);
+    const id = data.action === "save-phrase" ? viewerId : value(data, "id", "L’identifiant", 256);
     switch (data.action) {
       case "like": {
         if (typeof data.liked !== "boolean") fail(422, "Ce choix n’est pas valide.");
@@ -1068,7 +1050,7 @@ export async function handlePulse(
       }
       case "send": {
         const kind = typeof data.kind === "string" ? data.kind : "text";
-        if (!["text", "position", "gif"].includes(kind)) fail(422, "Ce type de message n’est pas reconnu.");
+        if (!["text", "position", "gif", "photo", "voice"].includes(kind)) fail(422, "Ce type de message n’est pas reconnu.");
         let body = kind === "text" ? value(data, "body", "Le message", 2000) : "";
         let metadata = kind === "position" ? JSON.stringify(data.metadata ?? {}) : null;
         if (kind === "gif") {
@@ -1095,12 +1077,8 @@ export async function handlePulse(
         const thread = await chat(id);
         if (thread.cancelled_at || thread.status === "rejected")
           fail(409, "Cette discussion est fermée.");
-        const isAdminRole = isAdmin(String(account?.role ?? "member"));
-        const tier = String(account?.subscription_tier ?? "free");
-        if (!isAdminRole && tier === "free" && !(kind === "text" && (body.startsWith("📷 Photo") || await firstFreeMessage(query, "messages", "application_id", id, viewerId))))
-          fail(403, "Le compte gratuit peut envoyer un seul message. L’abonnement Essentiel ou Libre débloque la suite.");
-        if (!isAdminRole && tier === "plus" && await paidMessagesUsed(query, "messages", "application_id", id, viewerId, account?.subscription_until))
-          fail(403, "Le chat texte nécessite l’abonnement Libre. Activez un abonnement pour écrire davantage.");
+        if (kind === "voice" && !rights.voice) fail(403, "Les messages vocaux nécessitent Essentiel ou Libre.");
+        const limitedText = ["text", "position", "gif"].includes(kind) && rights.textLimit !== null;
         const messageId = crypto.randomUUID();
         const result = await query(
           `
@@ -1108,6 +1086,7 @@ export async function handlePulse(
           SELECT ?3,a.id,?1,?4,?6,?7,?5 FROM applications a JOIN chills c ON c.id=a.chill_id
           WHERE a.id=?2 AND c.cancelled_at IS NULL AND a.status<>'rejected'
             AND (a.applicant_id=?1 OR c.owner_id=?1)
+            ${limitedText ? "AND (SELECT COUNT(*) FROM messages WHERE application_id=?2 AND sender_id=?1 AND kind IN ('text','position','gif'))<1" : ""}
             AND ${noBlock("CASE WHEN a.applicant_id = ?1 THEN c.owner_id ELSE a.applicant_id END")}
         `,
           viewerId,
@@ -1118,12 +1097,12 @@ export async function handlePulse(
           kind,
           metadata,
         ).run();
-        if (!result.meta.changes) fail(409, "Cette discussion est fermée.");
+        if (!result.meta.changes) fail(409, "Discussion fermée ou limite d’un message atteinte. Libre permet de continuer.");
         return json({ ok: true, messageId });
       }
       case "send-match": {
         const kind = typeof data.kind === "string" ? data.kind : "text";
-        if (!["text", "position", "gif"].includes(kind)) fail(422, "Ce type de message n’est pas reconnu.");
+        if (!["text", "position", "gif", "photo", "voice"].includes(kind)) fail(422, "Ce type de message n’est pas reconnu.");
         let body = kind === "text" ? value(data, "body", "Le message", 2000) : "";
         let metadata = kind === "position" ? JSON.stringify(data.metadata ?? {}) : null;
         if (kind === "gif") {
@@ -1147,14 +1126,15 @@ export async function handlePulse(
             metadata = null;
           }
         }
-        const isAdminRole = isAdmin(String(account?.role ?? "member"));
-        const tier = String(account?.subscription_tier ?? "free");
-        const freePhoto = kind === "text" && (body.startsWith("📷 Photo") || await firstFreeMessage(query, "match_messages", "recipient_id", id, viewerId));
+        await match(id);
+        if (kind === "voice" && !rights.voice) fail(403, "Les messages vocaux nécessitent Essentiel ou Libre.");
+        const limitedText = ["text", "position", "gif"].includes(kind) && rights.textLimit !== null;
         const matchMessageId = crypto.randomUUID();
         const result = await query(
           `INSERT INTO match_messages (id,sender_id,recipient_id,body,kind,metadata,created_at)
            SELECT ?3,?1,m.id,?4,?6,?7,?5 FROM members m
            WHERE m.id=?2 AND m.id<>?1
+             ${limitedText ? "AND (SELECT COUNT(*) FROM match_messages WHERE sender_id=?1 AND recipient_id=?2 AND kind IN ('text','position','gif'))<1" : ""}
              AND EXISTS (SELECT 1 FROM likes l WHERE l.author_id=?1 AND l.target_id=m.id)
              AND EXISTS (SELECT 1 FROM likes l WHERE l.author_id=m.id AND l.target_id=?1)
              AND ${noBlock("m.id")}`,
@@ -1166,23 +1146,14 @@ export async function handlePulse(
           kind,
           metadata,
         ).run();
-        if (!result.meta.changes) fail(404, "Cette discussion n’existe pas ou vous n’y avez pas accès.");
-        if (!isAdminRole && tier === "plus" && await paidMessagesUsed(query, "match_messages", "recipient_id", id, viewerId, account?.subscription_until)) {
-          await query("DELETE FROM match_messages WHERE id=?1", matchMessageId).run();
-          fail(403, "Le chat texte nécessite l’abonnement Libre. Activez un abonnement pour écrire davantage.");
-        }
-        if (!isAdminRole && tier === "free" && !freePhoto) {
-          await query("DELETE FROM match_messages WHERE id=?1", matchMessageId).run();
-          fail(403, "Le compte gratuit peut envoyer un seul message. L’abonnement Essentiel ou Libre débloque la suite.");
-        }
+        if (!result.meta.changes) fail(403, "La limite d’un message est atteinte. Libre permet de continuer.");
         return json({ ok: true, messageId: matchMessageId });
       }
       case "typing": {
         const matchId = value(data, "id", "La discussion", 100, 1);
         const isTyping = Boolean(data.typing);
         await match(matchId);
-        const isAdminRole = isAdmin(String(account?.role ?? "member"));
-        if (!isAdminRole && String(account?.subscription_tier ?? "free") !== "gold")
+        if (!rights.typing)
           fail(403, "L’indicateur de frappe nécessite l’abonnement Sans Limite.");
         await query(
           "UPDATE members SET typing_at=?2 WHERE id=?1",
@@ -1195,16 +1166,15 @@ export async function handlePulse(
         const matchId = value(data, "id", "La discussion", 100, 1);
         const messageId = value(data, "messageId", "Le message", 100, 1);
         await match(matchId);
-        const isAdminRole = isAdmin(String(account?.role ?? "member"));
-        const tier = String(account?.subscription_tier ?? "free");
-        if (!isAdminRole && tier !== "gold")
+        if (!rights.unsend)
           fail(403, "L’annulation d’un envoi nécessite l’abonnement Sans Limite.");
         const cutoff = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
         const result = await query(
-          "DELETE FROM match_messages WHERE id=?1 AND sender_id=?2 AND created_at>=?3",
+          "DELETE FROM match_messages WHERE id=?1 AND sender_id=?2 AND created_at>=?3 AND recipient_id=?4",
           messageId,
           viewerId,
           cutoff,
+          matchId,
         ).run();
         if (!result.meta.changes) fail(404, "Impossible de retirer ce message.");
         return json({ ok: true });
@@ -1212,24 +1182,21 @@ export async function handlePulse(
       case "translate": {
         const matchId = value(data, "id", "La discussion", 100, 1);
         await match(matchId);
-        const isAdminRole = isAdmin(String(account?.role ?? "member"));
-        const tier = String(account?.subscription_tier ?? "free");
-        if (!isAdminRole && tier !== "gold")
+        if (!rights.translate)
           fail(403, "La traduction nécessite l’abonnement Sans Limite.");
         const text = value(data, "text", "Le message", 2000, 1);
-        const translation = await callGemini(
+        const translation = await translateMessage(
           `Traduis le texte suivant en français, réponds uniquement avec la traduction, sans explication ni ponctuation d’en-tête :\n${text}`,
         );
+        if (!translation) fail(503, "La traduction est débloquée mais le service est momentanément indisponible.");
         return json({ translation });
       }
       case "save-phrase": {
-        const isAdminRole = isAdmin(String(account?.role ?? "member"));
-        const tier = String(account?.subscription_tier ?? "free");
-        if (!isAdminRole && tier === "free")
+        if (!rights.savedPhrases)
           fail(403, "Les phrases personnelles nécessitent l’abonnement Essentiel ou Libre.");
         const phrase = value(data, "phrase", "La phrase", 100, 3);
         const result = await query(
-          "INSERT INTO member_phrases (id, member_id, phrase, created_at) SELECT ?1,?2,?3,?4 WHERE NOT EXISTS (SELECT 1 FROM member_phrases WHERE member_id=?2 AND phrase=?3)",
+          "INSERT INTO member_phrases (id, member_id, phrase, created_at) SELECT ?1,?2,?3,?4 WHERE NOT EXISTS (SELECT 1 FROM member_phrases WHERE member_id=?2 AND phrase=?3) AND (SELECT COUNT(*) FROM member_phrases WHERE member_id=?2)<50",
           crypto.randomUUID(),
           viewerId,
           phrase,
