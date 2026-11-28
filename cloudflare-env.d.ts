@@ -4,5 +4,9 @@ declare namespace Cloudflare {
     BUCKET?: R2Bucket;
     PULSEGAY_MODERATOR_EMAIL?: string;
     PULSEGAY_OWNER_EMAIL?: string;
+    PULSEGAY_SESSION_SECRET?: string;
+    BREVO_API_KEY?: string;
+    PULSEGAY_MAIL_FROM?: string;
+    PULSEGAY_PUBLIC_URL?: string;
   }
 }

@@ -58,11 +58,13 @@ export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
   // Session par e-mail/mot de passe (authentification autonome).
   try {
     const { env } = await import("cloudflare:workers");
+    if (!env?.DB) return null;
     const cookieHeader = requestHeaders.get("cookie") ?? "";
     const sessionUserId = await readSessionUserId(
       new Request("http://local", { headers: { cookie: cookieHeader } }),
+      env.DB,
     );
-    if (!sessionUserId || !env?.DB) return null;
+    if (!sessionUserId) return null;
     const member = await env.DB.prepare(
       "SELECT id, pseudo, email, role FROM members WHERE id=?",
     )

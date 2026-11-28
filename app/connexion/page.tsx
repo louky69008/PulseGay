@@ -50,6 +50,7 @@ export default function ConnexionPage() {
           Mot de passe
           <input type="password" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         </label>
+        <a href="/mot-de-passe-oublie">Mot de passe oublié</a>
         {error && <p role="alert" style={{ color: "#dc2626" }}>{error}</p>}
         <button type="submit" className="simple-button" disabled={busy}>
           {busy ? "Connexion…" : "Se connecter"}
@@ -61,4 +62,3 @@ export default function ConnexionPage() {
     </main>
   );
 }
-path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/app/connexion/page.tsx"

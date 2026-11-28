@@ -33,10 +33,10 @@ async function endpoint(request: Request) {
   }
 
   const member = await env.DB.prepare(
-    "SELECT id, password_hash FROM members WHERE lower(email)=?",
+    "SELECT id, password_hash, session_version FROM members WHERE lower(email)=?",
   )
     .bind(email)
-    .first<{ id: string; password_hash: string | null }>();
+    .first<{ id: string; password_hash: string | null; session_version: number }>();
 
   if (!member || !member.password_hash) {
     return Response.json({ error: "Identifiants invalides." }, { status: 401, headers: responseHeaders });
@@ -46,7 +46,7 @@ async function endpoint(request: Request) {
     return Response.json({ error: "Identifiants invalides." }, { status: 401, headers: responseHeaders });
   }
 
-  const token = await createSessionToken(member.id);
+  const token = await createSessionToken(member.id, member.session_version);
   return Response.json(
     { ok: true, userId: member.id },
     {
@@ -60,4 +60,3 @@ async function endpoint(request: Request) {
 }
 
 export const POST = endpoint;
-path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/app/api/auth/login/route.ts"

@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export const metadata = {
   title: "Conditions · PulseGay",
   robots: { index: false, follow: false },
@@ -6,7 +8,7 @@ export const metadata = {
 export default function Conditions() {
   return (
     <main className="privacy-sheet">
-      <a href="/">← Accueil PulseGay</a>
+      <Link href="/">← Accueil PulseGay</Link>
       <h1>Conditions d’utilisation</h1>
       <p>Éditeur : Loïc, joignable à bykenzo@hotmail.fr.</p>
       <h2>Qui peut s’inscrire</h2>

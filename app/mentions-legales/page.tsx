@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export const metadata = {
   title: "Mentions légales · PulseGay",
   robots: { index: false, follow: false },
@@ -6,7 +8,7 @@ export const metadata = {
 export default function MentionsLegales() {
   return (
     <main className="privacy-sheet">
-      <a href="/">← Accueil PulseGay</a>
+      <Link href="/">← Accueil PulseGay</Link>
       <h1>Mentions légales</h1>
       <p>
         Le site PulseGay est édité par Loïc, responsable de la publication et

@@ -8,11 +8,14 @@ export function InstallHint() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    try {
-      if (!window.localStorage.getItem(KEY)) setOpen(true);
-    } catch {
-      setOpen(true);
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        if (!window.localStorage.getItem(KEY)) setOpen(true);
+      } catch {
+        setOpen(true);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   if (!open) return null;

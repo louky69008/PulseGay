@@ -16,6 +16,7 @@ export const members = sqliteTable(
     id: text().primaryKey(),
     email: text().unique(),
     password_hash: text(),
+    session_version: integer().notNull().default(0),
     pseudo: text().notNull(),
     birthdate: text().notNull(),
     city: text().notNull(),
@@ -44,6 +45,24 @@ export const members = sqliteTable(
   (t) => [
     uniqueIndex("member_pseudo").on(sql`lower(${t.pseudo})`),
     check("member_show_age", sql`${t.show_age} IN (0,1)`),
+  ],
+);
+
+export const passwordResets = sqliteTable(
+  "password_resets",
+  {
+    id: text().primaryKey(),
+    member_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    token_hash: text().notNull(),
+    expires_at: text().notNull(),
+    used_at: text(),
+    created_at: text().notNull(),
+  },
+  (t) => [
+    index("password_resets_member").on(t.member_id, t.created_at),
+    uniqueIndex("password_resets_token").on(t.token_hash),
   ],
 );
 

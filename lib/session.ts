@@ -43,14 +43,16 @@ async function hmacSign(payload: string, secret: string): Promise<string> {
   return base64UrlEncode(new Uint8Array(signature));
 }
 
-export async function createSessionToken(userId: string): Promise<string> {
-  const payload = JSON.stringify({ userId, iat: Date.now() });
+export async function createSessionToken(userId: string, sessionVersion = 0): Promise<string> {
+  const payload = JSON.stringify({ userId, sessionVersion, iat: Date.now() });
   const encoded = base64UrlEncode(new TextEncoder().encode(payload));
   const signature = await hmacSign(encoded, await getSessionSecret());
   return `${encoded}.${signature}`;
 }
 
-export async function verifySessionToken(token: string): Promise<string | null> {
+type Session = { userId: string; sessionVersion: number };
+
+async function verifiedSession(token: string): Promise<Session | null> {
   const parts = token.split(".");
   if (parts.length !== 2) return null;
   const expected = await hmacSign(parts[0], await getSessionSecret());
@@ -58,9 +60,11 @@ export async function verifySessionToken(token: string): Promise<string | null> 
   try {
     const payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0])));
     if (typeof payload?.userId !== "string") return null;
-    if (typeof payload?.iat !== "number") return null;
-    if (Date.now() - payload.iat > SESSION_MAX_AGE * 1000) return null;
-    return payload.userId;
+    if (typeof payload?.iat !== "number" || !Number.isFinite(payload.iat)) return null;
+    if (payload.iat > Date.now() || Date.now() - payload.iat > SESSION_MAX_AGE * 1000) return null;
+    const sessionVersion = payload.sessionVersion ?? 0;
+    if (!Number.isInteger(sessionVersion) || sessionVersion < 0) return null;
+    return { userId: payload.userId, sessionVersion };
   } catch {
     return null;
   }
@@ -75,7 +79,19 @@ export function clearSessionCookieHeader(): string {
   return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
 
-export async function readSessionUserId(request: Request): Promise<string | null> {
+export async function verifySessionToken(token: string): Promise<string | null> {
+  return (await verifiedSession(token))?.userId ?? null;
+}
+
+type SessionDatabase = {
+  prepare(sql: string): {
+    bind(...values: string[]): {
+      first<T>(): Promise<T | null>;
+    };
+  };
+};
+
+export async function readSessionUserId(request: Request, db: SessionDatabase): Promise<string | null> {
   const cookieHeader = request.headers.get("cookie") ?? "";
   const match = cookieHeader
     .split(";")
@@ -83,6 +99,9 @@ export async function readSessionUserId(request: Request): Promise<string | null
     .find((part) => part.startsWith(`${SESSION_COOKIE}=`));
   if (!match) return null;
   const token = match.slice(SESSION_COOKIE.length + 1);
-  return verifySessionToken(token);
+  const session = await verifiedSession(token);
+  if (!session) return null;
+  const member = await db.prepare("SELECT session_version FROM members WHERE id=?")
+    .bind(session.userId).first<{ session_version: number }>();
+  return member && member.session_version === session.sessionVersion ? session.userId : null;
 }
-path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/lib/session.ts"
