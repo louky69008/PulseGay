@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { InstallHint } from "./components/install-hint";
 
 export const metadata: Metadata = {
   title: "PulseGay — Des sorties et des chills en groupe",
@@ -19,7 +20,10 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="fr">
-      <body>{children}</body>
+      <body>
+        <InstallHint />
+        {children}
+      </body>
     </html>
   );
 }

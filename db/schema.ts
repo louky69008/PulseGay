@@ -184,6 +184,37 @@ export const portraits = sqliteTable("portraits", {
   updated_at: text().notNull(),
 });
 
+export const memberPhrases = sqliteTable(
+  "member_phrases",
+  {
+    id: text().primaryKey(),
+    member_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    phrase: text().notNull(),
+    created_at: text().notNull(),
+  },
+  (t) => [index("member_phrases_member").on(t.member_id, t.created_at)],
+);
+
+export const memberPhotos = sqliteTable(
+  "member_photos",
+  {
+    id: text().primaryKey(),
+    member_id: text()
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    image: blob({ mode: "buffer" }).notNull(),
+    content_type: text().notNull().default("image/webp"),
+    is_video: integer().notNull().default(0),
+    order_idx: integer().notNull().default(0),
+    created_at: text().notNull(),
+  },
+  (t) => [
+    index("member_photos_member").on(t.member_id, t.order_idx, t.created_at),
+  ],
+);
+
 export const memberLocations = sqliteTable(
   "member_locations",
   {

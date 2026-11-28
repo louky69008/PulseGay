@@ -56,7 +56,7 @@ async function endpoint(request: Request) {
       `INSERT INTO chat_attachments (id, message_id, match_message_id, sender_id, image, content_type, created_at, expires_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-      .bind(id, messageId, matchMessageId, user.userId, bytes, file.type || "image/webp", now, new Date(Date.now() + EPHEMERAL_TTL_MS).toISOString())
+      .bind(id, messageId, matchMessageId, user.userId, bytes, file.type || "image/webp", now, new Date(Date.parse(now) + EPHEMERAL_TTL_MS).toISOString())
       .run();
 
     return Response.json({ ok: true, id, url: `/api/chat-attachment?id=${id}` }, { status: 201, headers: responseHeaders });

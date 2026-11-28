@@ -16,11 +16,12 @@ import {
   LOOKING_FOR_OPTIONS,
   parseProfileDetails,
 } from "./profile-options.ts";
+import { tasteScore } from "./recommandations.ts";
 import { isAdmin } from "./roles.ts";
 import { callGemini } from "./ai.ts";
 
-/** Durée de validité des photos éphémères dans les discussions (auto-effacement). */
-export const EPHEMERAL_TTL_MS = 24 * 60 * 60 * 1000;
+/** Durée de validité des photos éphémères dans les discussions (auto-effacement ~10 s). */
+export const EPHEMERAL_TTL_MS = 10_000;
 
 /**
  * Nombre maximum de photos éphémères par jour, selon l’abonnement :
@@ -42,6 +43,54 @@ export async function dailyEphemeralCount(db: Database, viewerId: string): Promi
     .bind(viewerId)
     .first<{ n: number }>();
   return Number(row?.n ?? 0);
+}
+
+/** Phrases personnelles enregistrées par un membre. */
+export async function savedPhrases(db: Database, id: string): Promise<string[]> {
+  const rows = await db
+    .prepare("SELECT phrase FROM member_phrases WHERE member_id=?1 ORDER BY created_at, id")
+    .bind(id)
+    .all<{ phrase: string }>();
+  return rows.results.map((r) => String(r.phrase)).slice(0, 50);
+}
+
+/** Photos de profil d’un membre (permanentes, max 6 + vidéo possible). */
+export type ProfilePhoto = { id: string; url: string; content_type: string; is_video: boolean };
+export async function profilePhotos(db: Database, id: string): Promise<ProfilePhoto[]> {
+  const rows = await db
+    .prepare(
+      "SELECT id, content_type, is_video, order_idx FROM member_photos WHERE member_id=?1 ORDER BY order_idx, created_at LIMIT 7",
+    )
+    .bind(id)
+    .all<{ id: string; content_type: string; is_video: number; order_idx: number }>();
+  return rows.results.map((r) => ({
+    id: String(r.id),
+    url: `/api/member-photo?id=${encodeURIComponent(String(r.id))}`,
+    content_type: String(r.content_type),
+    is_video: Number(r.is_video) === 1,
+  }));
+}
+export async function profilePhotosByMembers(db: Database, ids: string[]): Promise<Map<string, ProfilePhoto[]>> {
+  const result = new Map<string, ProfilePhoto[]>();
+  const rows = await db
+    .prepare(
+      `SELECT member_id, id, content_type, is_video, order_idx FROM member_photos
+       WHERE member_id IN (${ids.map(() => "?").join(",")}) ORDER BY member_id, order_idx, created_at LIMIT 120`,
+    )
+    .bind(...ids)
+    .all<{ member_id: string; id: string; content_type: string; is_video: number; order_idx: number }>();
+  for (const r of rows.results) {
+    const list = result.get(String(r.member_id)) ?? [];
+    if (list.length >= 7) continue;
+    list.push({
+      id: String(r.id),
+      url: `/api/member-photo?id=${encodeURIComponent(String(r.id))}`,
+      content_type: String(r.content_type),
+      is_video: Number(r.is_video) === 1,
+    });
+    result.set(String(r.member_id), list);
+  }
+  return result;
 }
 
 type Row = Record<string, string | number | null>;
@@ -74,6 +123,39 @@ class HttpError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+async function paidMessagesUsed(
+  query: (sql: string, ...values: (string | number | null)[]) => Statement,
+  table: "messages" | "match_messages",
+  peerColumn: "application_id" | "recipient_id",
+  peerId: string,
+  viewerId: string,
+  since: unknown,
+) {
+  const start = typeof since === "string" && since ? since : "1970-01-01T00:00:00.000Z";
+  const used = await query(
+    `SELECT COUNT(*) AS n FROM ${table} WHERE ${peerColumn}=?1 AND sender_id=?2 AND created_at>=?3`,
+    peerId,
+    viewerId,
+    start,
+  ).first<{ n: number }>();
+  return Number(used?.n ?? 0) >= 1;
+}
+
+async function firstFreeMessage(
+  query: (sql: string, ...values: (string | number | null)[]) => Statement,
+  table: "messages" | "match_messages",
+  peerColumn: "application_id" | "recipient_id",
+  peerId: string,
+  viewerId: string,
+) {
+  const used = await query(
+    `SELECT COUNT(*) AS n FROM ${table} WHERE ${peerColumn}=?1 AND sender_id=?2`,
+    peerId,
+    viewerId,
+  ).first<{ n: number }>();
+  return Number(used?.n ?? 0) === 0;
 }
 
 function fail(status: number, message: string): never {
@@ -436,6 +518,8 @@ export async function handlePulse(
           viewedMe,
           gold: String(target.subscription_tier ?? "free") === "gold",
           lastSeenAt: hidePresence ? null : String(target.last_seen_at ?? ""),
+          photos: await profilePhotos(db, id),
+          phrases: await savedPhrases(db, id),
           details: {
             gender: targetDetails.gender,
             genderMore: targetDetails.genderMore,
@@ -592,7 +676,7 @@ export async function handlePulse(
         ...m,
         attachments: attachmentMap.get(String(m.id)) ?? [],
       }));
-      return json({ messages, typingPeer });
+      return json({ messages, typingPeer, phrases: await savedPhrases(db, id) });
     }
 
     if (!data && url.searchParams.get("match-reports") === "closed") {
@@ -726,7 +810,7 @@ export async function handlePulse(
         ),
         list(
           `
-          SELECT m.id,m.pseudo,m.bio,m.city,m.birthdate,m.show_age,m.tags,m.joined_at,m.last_seen_at,m.hide_online,m.incognito,
+          SELECT m.id,m.pseudo,m.bio,m.city,m.birthdate,m.show_age,m.tags,m.joined_at,m.last_seen_at,m.hide_online,m.incognito,m.details,
             EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo,
             EXISTS(SELECT 1 FROM likes l WHERE l.author_id=?1 AND l.target_id=m.id) AS liked
           FROM members m
@@ -737,7 +821,7 @@ export async function handlePulse(
           String(account.city),
         ),
         list(
-          `SELECT m.id,m.pseudo,m.city,m.birthdate,m.show_age,m.last_seen_at,m.hide_online,m.incognito,
+          `SELECT m.id,m.pseudo,m.city,m.birthdate,m.show_age,m.last_seen_at,m.hide_online,m.incognito,m.tags,m.details,
              EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo,
              last.body AS last_message,last.created_at AS last_message_at
            FROM members m
@@ -762,6 +846,57 @@ export async function handlePulse(
           viewerId,
         ),
       ]);
+
+      // --- Ordre des membres en Découvrir : score de goût. ---
+      const viewerDetails = parseProfileDetails(account.details);
+      const viewerTags: string[] = JSON.parse(String(account.tags ?? "[]"));
+      const likedBack = new Set<string>();
+      if (members.length) {
+        const back = await list(
+          `SELECT author_id AS author FROM likes WHERE target_id=?1 AND author_id IN (${members.map((_, i) => `?${i + 2}`).join(", ")})`,
+          viewerId,
+          ...members.map((m) => String(m.id)),
+        );
+        for (const r of back) likedBack.add(String(r.author));
+      }
+      const ratedMembers = await Promise.all(
+        members.map(async (m) => ({
+          ...memberView(m),
+          photos:
+            (await profilePhotosByMembers(db, members.map((x) => String(x.id)))).get(String(m.id)) ??
+            [],
+          details: parseProfileDetails(m.details),
+          score: tasteScore(viewerDetails, parseProfileDetails(m.details), {
+            mutualLike: Boolean(m.liked) && likedBack.has(String(m.id)),
+            tier: String(account.subscription_tier ?? "free"),
+            viewerTags,
+            targetTags: Array.isArray(m.tags) ? (m.tags as string[]) : [],
+          }),
+        })),
+      );
+      ratedMembers.sort((a, b) => b.score - a.score);
+      // --- Liens matchs : ordre par goût (match mutuel inclut le +30). ---
+      const ratedMatches = matches
+        .map((row) => ({
+          id: row.id,
+          pseudo: row.pseudo,
+          city: row.city,
+          age: Number(row.show_age) === 0 ? null : ageOf(String(row.birthdate)),
+          photo: row.has_photo ? `/api/portrait?id=${encodeURIComponent(String(row.id))}` : null,
+          online:
+            typeof row.last_seen_at === "string" &&
+            Date.now() - Date.parse(row.last_seen_at) < 15 * 60_000,
+          last_message: row.last_message,
+          last_message_at: row.last_message_at,
+          score: tasteScore(viewerDetails, parseProfileDetails(row.details), {
+            mutualLike: true,
+            tier: String(account.subscription_tier ?? "free"),
+            viewerTags,
+            targetTags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
+          }),
+        }))
+        .sort((a, b) => b.score - a.score);
+
       return json({
         account: {
           ...memberView(account),
@@ -781,22 +916,15 @@ export async function handlePulse(
           subscriptionUntil: account.subscription_until ? String(account.subscription_until) : null,
           incognito: Number(account.incognito) !== 0,
           role: String(account.role ?? "member"),
+          phrases: account ? await savedPhrases(db, String(account.id)) : [],
+          photos: account ? await profilePhotos(db, String(account.id)) : [],
         },
         chills: chills.map(({ address, ...chill }) =>
           address === null ? chill : { ...chill, address },
         ),
         applications,
-        members: members.map(memberView),
-        matches: matches.map((row) => ({
-          id: row.id,
-          pseudo: row.pseudo,
-          city: row.city,
-          age: Number(row.show_age) === 0 ? null : ageOf(String(row.birthdate)),
-          photo: row.has_photo ? `/api/portrait?id=${encodeURIComponent(String(row.id))}` : null,
-          online: typeof row.last_seen_at === "string" && Date.now() - Date.parse(row.last_seen_at) < 15 * 60_000,
-          last_message: row.last_message,
-          last_message_at: row.last_message_at,
-        })),
+        members: ratedMembers,
+        matches: ratedMatches,
         notifications,
       });
     }
@@ -966,17 +1094,10 @@ export async function handlePulse(
           fail(409, "Cette discussion est fermée.");
         const isAdminRole = isAdmin(String(account?.role ?? "member"));
         const tier = String(account?.subscription_tier ?? "free");
-        if (!isAdminRole && tier === "free" && !(kind === "text" && body.startsWith("📷 Photo")))
-          fail(403, "Le chat texte nécessite un abonnement Essentiel ou Libre.");
-        if (!isAdminRole && tier === "plus") {
-          const used = await query(
-            "SELECT COUNT(*) AS n FROM messages WHERE application_id=?1 AND sender_id=?2",
-            id,
-            viewerId,
-          ).first<{ n: number }>();
-          if (Number(used?.n ?? 0) >= 1)
-            fail(403, "Le chat texte nécessite l’abonnement Libre. Activez un abonnement pour écrire davantage.");
-        }
+        if (!isAdminRole && tier === "free" && !(kind === "text" && (body.startsWith("📷 Photo") || await firstFreeMessage(query, "messages", "application_id", id, viewerId))))
+          fail(403, "Le compte gratuit peut envoyer un seul message. L’abonnement Essentiel ou Libre débloque la suite.");
+        if (!isAdminRole && tier === "plus" && await paidMessagesUsed(query, "messages", "application_id", id, viewerId, account?.subscription_until))
+          fail(403, "Le chat texte nécessite l’abonnement Libre. Activez un abonnement pour écrire davantage.");
         const messageId = crypto.randomUUID();
         const result = await query(
           `
@@ -1025,16 +1146,7 @@ export async function handlePulse(
         }
         const isAdminRole = isAdmin(String(account?.role ?? "member"));
         const tier = String(account?.subscription_tier ?? "free");
-        const freePhoto = kind === "text" && body.startsWith("📷 Photo");
-        if (!isAdminRole && tier === "plus") {
-          const used = await query(
-            "SELECT COUNT(*) AS n FROM match_messages WHERE sender_id=?1 AND recipient_id=?2",
-            viewerId,
-            id,
-          ).first<{ n: number }>();
-          if (Number(used?.n ?? 0) >= 1)
-            fail(403, "Le chat texte nécessite l’abonnement Libre. Activez un abonnement pour écrire davantage.");
-        }
+        const freePhoto = kind === "text" && (body.startsWith("📷 Photo") || await firstFreeMessage(query, "match_messages", "recipient_id", id, viewerId));
         const matchMessageId = crypto.randomUUID();
         const result = await query(
           `INSERT INTO match_messages (id,sender_id,recipient_id,body,kind,metadata,created_at)
@@ -1052,9 +1164,13 @@ export async function handlePulse(
           metadata,
         ).run();
         if (!result.meta.changes) fail(404, "Cette discussion n’existe pas ou vous n’y avez pas accès.");
+        if (!isAdminRole && tier === "plus" && await paidMessagesUsed(query, "match_messages", "recipient_id", id, viewerId, account?.subscription_until)) {
+          await query("DELETE FROM match_messages WHERE id=?1", matchMessageId).run();
+          fail(403, "Le chat texte nécessite l’abonnement Libre. Activez un abonnement pour écrire davantage.");
+        }
         if (!isAdminRole && tier === "free" && !freePhoto) {
           await query("DELETE FROM match_messages WHERE id=?1", matchMessageId).run();
-          fail(403, "Le chat texte nécessite un abonnement Essentiel ou Libre.");
+          fail(403, "Le compte gratuit peut envoyer un seul message. L’abonnement Essentiel ou Libre débloque la suite.");
         }
         return json({ ok: true, messageId: matchMessageId });
       }
@@ -1103,17 +1219,53 @@ export async function handlePulse(
         );
         return json({ translation });
       }
+      case "save-phrase": {
+        const isAdminRole = isAdmin(String(account?.role ?? "member"));
+        const tier = String(account?.subscription_tier ?? "free");
+        if (!isAdminRole && tier === "free")
+          fail(403, "Les phrases personnelles nécessitent l’abonnement Essentiel ou Libre.");
+        const phrase = value(data, "phrase", "La phrase", 100, 3);
+        const result = await query(
+          "INSERT INTO member_phrases (id, member_id, phrase, created_at) SELECT ?1,?2,?3,?4 WHERE NOT EXISTS (SELECT 1 FROM member_phrases WHERE member_id=?2 AND phrase=?3)",
+          crypto.randomUUID(),
+          viewerId,
+          phrase,
+          now,
+        ).run();
+        if (!result.meta.changes) fail(409, "Cette phrase est déjà enregistrée.");
+        return json({ ok: true, phrases: await savedPhrases(db, viewerId) });
+      }
       case "block": {
+        const target = await query("SELECT email FROM members WHERE id=? AND id<>?", id, viewerId).first<{ email: string | null }>();
+        if (!target) fail(404, "Ce membre n’est plus disponible.");
+        const email = String(target.email ?? "").trim().toLowerCase();
         const result = await query(
           `
-          INSERT INTO blocks (author_id,target_id) SELECT ?1,id FROM members WHERE id=?2 AND id<>?1
+          INSERT INTO blocks (author_id,target_id) VALUES (?1,?2)
           ON CONFLICT(author_id,target_id) DO NOTHING
         `,
           viewerId,
           id,
         ).run();
-        if (!result.meta.changes)
-          fail(409, "Ce membre n’est plus disponible ou est déjà bloqué.");
+        if (!result.meta.changes && !email) {
+          const already = await query(
+            "SELECT 1 FROM blocks WHERE author_id=? AND target_id=?",
+            viewerId,
+            id,
+          ).first();
+          if (!already) fail(409, "Ce membre n’est plus disponible ou est déjà bloqué.");
+        }
+        if (email) {
+          await query(
+            `INSERT INTO blocks (author_id,target_id)
+             SELECT ?1,m.id FROM members m
+             WHERE lower(m.email)=?2 AND m.id<>?1 AND m.id<>?3
+             ON CONFLICT(author_id,target_id) DO NOTHING`,
+            viewerId,
+            email,
+            id,
+          ).run();
+        }
         break;
       }
       case "report": {

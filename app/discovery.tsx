@@ -13,6 +13,7 @@ import {
 import { HEALTH_OPTIONS, IDENTITY_OPTIONS } from "../lib/profile-options";
 import { socialHref } from "../lib/social-links";
 import { ProfileSections, type PublicProfileDetails } from "./profile-sections";
+import type { ProfilePhoto } from "../lib/pulse";
 import "./discovery.css";
 
 export type DiscoveryMember = {
@@ -38,6 +39,8 @@ export type DiscoveryMember = {
   viewedMe?: boolean;
   lastSeenAt?: string | null;
   gold?: boolean;
+  photos?: ProfilePhoto[];
+  phrases?: string[];
 };
 type Filter = "all" | "online" | "nearby" | "new";
 const filters: { id: Filter; label: string }[] = [
@@ -55,6 +58,16 @@ function lastSeenLabel(value?: string | null) {
   const hours = Math.round(minutes / 60);
   if (hours < 24) return `Vu il y a ${hours} h`;
   return `Vu il y a ${Math.round(hours / 24)} j`;
+}
+
+function firstPhoto(m: DiscoveryMember): { url: string; is_video: boolean } | null {
+  const p = m.photos?.[0] ?? (m.photo ? { url: m.photo, is_video: false } : null);
+  return p && p.url ? p : null;
+}
+
+function photosOf(m: DiscoveryMember): { url: string; is_video: boolean }[] {
+  const list = m.photos?.length ? m.photos : m.photo ? [{ url: m.photo, is_video: false }] : [];
+  return list.filter((p) => Boolean(p.url));
 }
 
 export function Discovery({
@@ -95,6 +108,7 @@ export function Discovery({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [details, setDetails] = useState<DiscoveryMember | null>(null);
   const [detailsFailed, setDetailsFailed] = useState(false);
+  const [heroIdx, setHeroIdx] = useState(0);
   const real = useMemo(
     () => members.filter((member) => member.id !== ownId),
     [members, ownId],
@@ -133,6 +147,8 @@ export function Discovery({
   }, [real, ownCity, filter, query, today, ageMin, ageMax]);
   const selected = real.find((member) => member.id === selectedId);
   const person = details?.id === selectedId ? details : selected;
+  const heroPhotos = selected && person ? photosOf(person) : [];
+  const activeHeroIdx = heroPhotos.length ? Math.min(heroIdx, heroPhotos.length - 1) : 0;
   const identity = IDENTITY_OPTIONS.find(({ value }) => value === person?.identity)?.label;
   const healthPreference = HEALTH_OPTIONS.find(({ value }) => value === person?.healthPreference)?.label;
   const socials = [
@@ -284,19 +300,23 @@ export function Discovery({
       )}
       {shown.length ? (
         <div className="discovery-grid">
-          {shown.map((member) => (
+          {shown.map((member) => {
+            const cardPhoto = firstPhoto(member);
+            return (
             <article className="discovery-card" key={member.id}>
-              {member.photo ? (
+              {cardPhoto ? (
                 <div
                   className="discovery-card-photo"
                   style={{
-                    backgroundImage: `url(${JSON.stringify(member.photo).slice(1, -1)})`,
+                    backgroundImage: `url(${JSON.stringify(cardPhoto.url).slice(1, -1)})`,
                     ...(member.photoOffset && {
                       backgroundSize: "200% 300%",
                       backgroundPosition: member.photoOffset,
                     }),
                   }}
-                />
+                >
+                  {cardPhoto.is_video && <span className="discovery-photo-video" title="Vidéo">▶</span>}
+                </div>
               ) : (
                 <div className="discovery-card-photo discovery-photo-empty">
                   <span>{member.pseudo?.[0]?.toUpperCase() || "•"}</span>
@@ -357,7 +377,8 @@ export function Discovery({
                 </div>
               </details>
             </article>
-          ))}
+          );
+          })}
         </div>
       ) : (
         <p className="app-empty">
@@ -382,10 +403,35 @@ export function Discovery({
         {person && selected && (
           <article>
             <header className="discovery-profile-hero">
-              {person.photo ? (
+              {heroPhotos.length ? (
+                <div className="discovery-hero-gallery">
+                  <div
+                    className="discovery-card-photo"
+                    style={{
+                      backgroundImage: `url(${JSON.stringify(heroPhotos[activeHeroIdx]?.url ?? heroPhotos[0]?.url ?? "").slice(1, -1)})`,
+                      ...(person.photoOffset && { backgroundSize: "200% 300%", backgroundPosition: person.photoOffset }),
+                    }}
+                  />
+                  {heroPhotos.length > 1 && (
+                    <div className="discovery-hero-thumbs">
+                      {heroPhotos.map((p, i) => (
+                        <button
+                          key={p.url + i}
+                          type="button"
+                          className={`discovery-hero-thumb${i === activeHeroIdx ? " active" : ""}`}
+                          title={p.is_video ? "Vidéo" : "Photo"}
+                          aria-pressed={i === activeHeroIdx}
+                          onClick={() => setHeroIdx(i)}
+                        >
+                          {p.is_video && <span className="discovery-photo-video">▶</span>}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : person.photo ? (
                 <div className="discovery-card-photo" style={{
                   backgroundImage: `url(${JSON.stringify(person.photo)})`,
-                  ...(person.photoOffset && { backgroundSize: "200% 300%", backgroundPosition: person.photoOffset }),
                 }} />
               ) : <div className="discovery-card-photo discovery-photo-empty">{person.pseudo[0]?.toUpperCase()}</div>}
               <div className="discovery-card-shade" />

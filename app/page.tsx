@@ -236,8 +236,8 @@ export default async function Home() {
             </h2>
           </div>
           <p>
-            PulseGay propose une inscription gratuite. Les offres ci-dessous
-            sont présentées à titre d’information.
+            Au lancement, Essentiel et Libre sont offerts. Les prix barrés sont
+            les tarifs prévus : ils reviendront par paliers, jusqu’au plein tarif.
           </p>
         </div>
         <div className="free-card">
@@ -247,9 +247,7 @@ export default async function Home() {
             <p>Découvre la communauté et explore les chills disponibles.</p>
             <ul className="plan-features">
               <li>50 profils à proximité max (GPS)</li>
-              <li>Photos persistantes dans les discussions</li>
-              <li>Photos éphémères : 2 par jour</li>
-              <li>Photos de profil sans limite</li>
+              <li>Photos éphémères : 2 par jour (disparaissent 10 s après envoi)</li>
               <li>Statut lu des messages</li>
             </ul>
           </div>
@@ -266,8 +264,9 @@ export default async function Home() {
                 "Profils complets : tribus, corps, santé, voyages",
                 "Jusqu’à 200 profils à proximité",
                 "1 message dans chaque discussion avec match",
-                "Photos éphémères : 5 par jour",
+                "Photos éphémères : 5 par jour (disparaissent 10 s après envoi)",
                 "Accusés de réception des messages",
+                "Phrases personnelles à enregistrer",
               ],
               prices: ["3,99 €", "9,99 €", "24,99 €", "79,99 €"],
             },
@@ -280,7 +279,7 @@ export default async function Home() {
                 "Profils et photos éphémères illimités",
                 "Annulation d’un envoi sous 24 h",
                 "Indicateur de frappe et traduction du chat",
-                "Photos de profil persistantes",
+                "Photos de profil permanents",
               ],
               prices: ["7,99 €", "19,99 €", "49,99 €", "149,99 €"],
             },
@@ -298,11 +297,12 @@ export default async function Home() {
                   <li key={feature}>{feature}</li>
                 ))}
               </ul>
+              <p><s>Plein tarif</s> · offert au lancement</p>
               <div className="price-list">
                 {plan.prices.map((price, i) => (
                   <div key={i}>
                     <span>{["24 heures", "1 mois", "3 mois", "1 an"][i]}</span>
-                    <strong>{price}</strong>
+                    <strong><s>{price}</s></strong>
                   </div>
                 ))}
               </div>
@@ -315,13 +315,14 @@ export default async function Home() {
             <h3>Boost</h3>
             <p>
               Un achat ponctuel prévu pour mettre ton profil en tête de la
-              grille de découverte.
+              grille de découverte. Son prix sera barré lui aussi pendant
+              l’offre de lancement.
             </p>
           </div>
         </div>
         <p className="payment-notice">
-          <strong>Paiements non activés.</strong> Aucune offre ni option Boost
-          ne peut être achetée pour le moment.
+          <strong>Lancement : tout est offert.</strong> Les montants barrés ne
+          sont pas encaissés. Ils remonteront ensuite jusqu’à ces prix pleins.
         </p>
       </section>
       <section className="section wrap install" id="installer">

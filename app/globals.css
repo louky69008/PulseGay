@@ -1530,6 +1530,83 @@ button {
   font-size: 11px;
   margin: 9px 0;
 }
+.personal-phrases {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+.personal-phrases input[type="text"] {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid #d9c6e9;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: #231145;
+  background: white;
+  box-sizing: border-box;
+}
+.personal-phrases button {
+  display: block;
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  color: #692d80;
+  text-align: left;
+  font-size: 11px;
+  cursor: pointer;
+}
+.personal-phrases-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.personal-phrase {
+  padding: 5px 9px;
+  border: 1px solid #e3d2ef;
+  border-radius: 7px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.personal-phrase:disabled,
+.personal-phrases button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.profile-gallery {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+}
+.profile-gallery-item {
+  position: relative;
+  border-radius: 9px;
+  overflow: hidden;
+  aspect-ratio: 1;
+  background: #f0ecf6;
+}
+.profile-gallery-item img,
+.profile-gallery-item video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.profile-gallery-delete {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  border: 0;
+  background: #00000088;
+  color: white;
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+  cursor: pointer;
+}
 .app-bottom-nav button {
   display: flex;
   flex-direction: column;

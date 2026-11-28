@@ -6,6 +6,7 @@ import { handlePulse } from "../lib/pulse.ts";
 import { handlePortrait } from "../lib/portrait.ts";
 import { handleMemberMap } from "../lib/member-map.ts";
 import { reportQueue, removeReportedMessage } from "../lib/moderation.ts";
+import { tasteScore } from "../lib/recommandations.ts";
 
 function fixture() {
   const sql = new DatabaseSync(":memory:");
@@ -102,7 +103,7 @@ const profile = (pseudo, birthdate = "1998-03-18") => ({
 });
 
 const setTier = (call, id, tier) =>
-  call.sql.prepare("UPDATE members SET subscription_tier=? WHERE id=?").run(tier, id);
+  call.sql.prepare("UPDATE members SET subscription_tier=?, subscription_until=? WHERE id=?").run(tier, new Date().toISOString(), id);
 
 test("la migration du profil conserve les comptes déjà inscrits", () => {
   const sql = new DatabaseSync(":memory:");
@@ -555,12 +556,12 @@ test("la carte exige un membre majeur et des choix de partage explicites", async
   assert.equal((await call.map("no_consent"))[0], 403);
   assert.equal((await call.map("invalid_age"))[0], 403);
   assert.deepEqual((await call.map("a"))[1], { own: null, members: [] });
-  assert.equal((await call.map("a", { mode: "exact", latitude: 48.8566, longitude: 2.3522 }, "https://intrus.test"))[0], 403);
-  assert.equal((await call.map("a", { mode: "exact", latitude: 86, longitude: 2.3522 }))[0], 422);
-  assert.equal((await call.map("a", { mode: "exact", latitude: 48.8566, longitude: Infinity }))[0], 422);
-  assert.equal((await call.map("a", { mode: "exact", latitude: 48.8566, longitude: 2.3522 }))[0], 200);
-  assert.equal((await call.map("a"))[1].own.latitude, 48.8566);
-  assert.equal((await call.map("a"))[1].own.longitude, 2.3522);
+  assert.equal((await call.map("a", { mode: "approximate", latitude: 48.8566, longitude: 2.3522 }, "https://intrus.test"))[0], 403);
+  assert.equal((await call.map("a", { mode: "exact", latitude: 48.8566, longitude: 2.3522 }))[0], 422);
+  assert.equal((await call.map("a", { mode: "approximate", latitude: 86, longitude: 2.3522 }))[0], 422);
+  assert.equal((await call.map("a", { mode: "approximate", latitude: 48.8566, longitude: Infinity }))[0], 422);
+  assert.equal((await call.map("a", { mode: "approximate", latitude: 48.8566, longitude: 2.3522 }))[0], 200);
+  assert.equal((await call.map("a"))[1].own.mode, "approximate");
   assert.equal((await call.map("a", { mode: "hidden" }))[0], 200);
   assert.deepEqual((await call.map("a"))[1], { own: null, members: [] });
   assert.equal((await call("a", undefined, "?export=1"))[1].location, null);
@@ -575,9 +576,10 @@ test("la carte arrondit le partage approximatif et masque les membres bloqués",
   assert.deepEqual([own.mode, own.latitude, own.longitude], ["approximate", 48.86, 2.36]);
   assert.deepEqual((await call.map("b"))[1].members.map(({ id, latitude, longitude }) => [id, latitude, longitude]), [["a", 48.86, 2.36]]);
   assert.deepEqual((await call("a", undefined, "?export=1"))[1].location.latitude, 48.86);
-  await call.map("b", { mode: "exact", latitude: 43.6047, longitude: 1.4442 });
+  assert.equal((await call.map("b", { mode: "exact", latitude: 43.6047, longitude: 1.4442 }))[0], 422);
+  await call.map("b", { mode: "approximate", latitude: 43.6047, longitude: 1.4442 });
   const bravo = (await call.map("c"))[1].members.find(({ id }) => id === "b");
-  assert.deepEqual([bravo.mode, bravo.latitude, bravo.longitude], ["exact", 43.6047, 1.4442]);
+  assert.deepEqual([bravo.mode, bravo.latitude, bravo.longitude], ["approximate", 43.6, 1.44]);
   assert.deepEqual((await call.map("c"))[1].members.map(({ id }) => id), ["a", "b"]);
   await call("b", { action: "block", id: "a" });
   assert.deepEqual((await call.map("b"))[1].members, []);
@@ -762,15 +764,16 @@ test("le profil étendu respecte la visibilité, les vues et le mode incognito",
   assert.equal(reverse.viewedMe, true);
 });
 
-test("le chat texte n’est disponible qu’aux abonnements Essentiel et Sans Limite", async () => {
+test("le compte gratuit envoie un seul message, puis Essentiel un seul de plus", async () => {
   const call = fixture();
   for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"]])
     await call(id, profile(name));
   await call("a", { action: "like", id: "b", liked: true });
   await call("b", { action: "like", id: "a", liked: true });
-  assert.equal((await call("a", { action: "send-match", id: "b", body: "Salut" }))[0], 403);
-  await setTier(call, "a", "plus");
   assert.equal((await call("a", { action: "send-match", id: "b", body: "Salut" }))[0], 200);
+  assert.equal((await call("a", { action: "send-match", id: "b", body: "Encore gratuit" }))[0], 403);
+  await setTier(call, "a", "plus");
+  assert.equal((await call("a", { action: "send-match", id: "b", body: "Salut" }))[0], 403);
   assert.equal((await call("a", { action: "send-match", id: "b", body: "Encore" }))[0], 403);
   await setTier(call, "a", "gold");
   assert.equal((await call("a", { action: "send-match", id: "b", body: "Encore" }))[0], 200);
@@ -839,4 +842,46 @@ test("la découverte est limitée à 50 profils pour le Gratuit et à 200 pour l
   await setTier(call, "a", "gold");
   const goldMembers = (await call("a"))[1].members;
   assert.equal(goldMembers.length, 60);
+});
+
+test("le score de goût reconnaît la compatibilité sexuelle, les tribus communes, les intérêts et le chat", () => {
+  const viewer = {
+    gender: "femme", genderMore: [], tribes: [], interestedTribes: ["Twink"],
+    lookingFor: ["Discuter"], meetingPlaces: ["Café"], chatOrder: "Visage d'abord", tags: [],
+  };
+  const target = {
+    gender: "femme", genderMore: [], tribes: ["Twink"], interestedTribes: [],
+    lookingFor: ["Discuter"], meetingPlaces: ["Café"], chatOrder: "Visage d'abord", tags: [],
+  };
+  assert.equal(tasteScore(viewer, target), 15 + 3 + 2 + 2 + 5);
+  assert.equal(tasteScore(null, target), 0);
+  assert.equal(tasteScore(viewer, null), 0);
+});
+
+test("le goût inverse compte les tribus plus, les tags communs et le boost des offres", () => {
+  const viewer = {
+    gender: "femme", genderMore: [], tribes: ["Twink", "Bear"], interestedTribes: ["Sauna"],
+    lookingFor: ["Discuter"], meetingPlaces: ["Café"], chatOrder: "Visage d'abord", tags: [],
+  };
+  const target = {
+    gender: "femme", genderMore: [], tribes: ["Twink", "Bear"], interestedTribes: ["Twink", "Bear"],
+    lookingFor: ["Discuter"], meetingPlaces: ["Café"], chatOrder: "Visage d'abord", tags: [],
+  };
+  assert.equal(tasteScore(viewer, target), 15 + 4 + 2 + 2 + 5);
+  assert.equal(tasteScore(viewer, target, { viewerTags: ["sportif"], targetTags: ["sportif"] }), 15 + 4 + 2 + 2 + 5 + 1);
+  assert.equal(tasteScore(viewer, target, { tier: "plus" }), Math.round(28 * 1.1));
+  assert.equal(tasteScore(viewer, target, { tier: "gold", mutualLike: true }), Math.round((28 + 30) * 1.3));
+});
+
+test("le score de goût n’ajoute rien sans compatibilité ni match mutuel", () => {
+  const viewer = {
+    gender: "femme", genderMore: [], tribes: [], interestedTribes: ["Twink"],
+    lookingFor: [], meetingPlaces: [], chatOrder: "", tags: [],
+  };
+  const target = {
+    gender: "homme", genderMore: [], tribes: [], interestedTribes: [],
+    lookingFor: [], meetingPlaces: [], chatOrder: "", tags: [],
+  };
+  assert.equal(tasteScore(viewer, target), 0);
+  assert.equal(tasteScore(viewer, target, { mutualLike: false }), 0);
 });

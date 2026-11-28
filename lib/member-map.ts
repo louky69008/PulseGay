@@ -58,8 +58,10 @@ export async function handleMemberMap(
         await db.prepare("DELETE FROM member_locations WHERE member_id=?").bind(viewerId).run();
         return result({ ok: true });
       }
+      if (input.mode === "exact")
+        return result({ error: "Le partage exact est désactivé. Choisis le mode approximatif." }, 422);
       if (
-        (input.mode !== "approximate" && input.mode !== "exact") ||
+        input.mode !== "approximate" ||
         typeof input.latitude !== "number" ||
         typeof input.longitude !== "number" ||
         !Number.isFinite(input.latitude) ||
@@ -69,23 +71,15 @@ export async function handleMemberMap(
       )
         return result({ error: "Position ou choix de partage invalide." }, 422);
 
-      const latitude = Math.round(
-        (input.mode === "approximate"
-          ? Math.round(input.latitude / 0.02) * 0.02
-          : input.latitude) * 1_000_000,
-      );
-      const longitude = Math.round(
-        (input.mode === "approximate"
-          ? Math.round(input.longitude / 0.02) * 0.02
-          : input.longitude) * 1_000_000,
-      );
+      const latitude = Math.round((Math.round(input.latitude / 0.02) * 0.02) * 1_000_000);
+      const longitude = Math.round((Math.round(input.longitude / 0.02) * 0.02) * 1_000_000);
       await db.prepare(
         `INSERT INTO member_locations (member_id,mode,latitude,longitude,updated_at)
          VALUES (?,?,?,?,?)
          ON CONFLICT(member_id) DO UPDATE SET mode=excluded.mode,
            latitude=excluded.latitude,longitude=excluded.longitude,
            updated_at=excluded.updated_at`,
-      ).bind(viewerId, input.mode, latitude, longitude, new Date().toISOString()).run();
+      ).bind(viewerId, "approximate", latitude, longitude, new Date().toISOString()).run();
       return result({ ok: true });
     }
 

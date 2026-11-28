@@ -24,9 +24,9 @@ async function endpoint(request: Request) {
     .first();
   const tier = String(account?.subscription_tier ?? "free");
   const isAdminRole = String(account?.role ?? "member") === "admin";
-  if (!isAdminRole && tier !== "gold") {
+  if (!isAdminRole && tier !== "plus" && tier !== "gold") {
     return Response.json(
-      { error: "Les messages vocaux nécessitent l’abonnement Sans Limite." },
+      { error: "Les messages vocaux nécessitent l’abonnement Essentiel ou Libre." },
       { status: 403, headers: responseHeaders },
     );
   }

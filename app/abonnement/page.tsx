@@ -20,7 +20,9 @@ export default function Abonnement() {
         {SUBSCRIPTION_PLANS.map((plan) => (
           <section key={plan.id} className={`subscription-plan${plan.id === "plus" ? " featured" : ""}`}>
             <h2>{plan.name}</h2>
-            <p className="subscription-price">{plan.price}</p>
+            <p className="subscription-price">
+              {plan.id === "free" ? plan.price : <><s>{plan.price}</s> · offert au lancement</>}
+            </p>
             <ul>
               {plan.features.map((feature) => (
                 <li key={feature}>{feature}</li>
@@ -30,7 +32,7 @@ export default function Abonnement() {
               <span className="simple-button">Formule actuelle par défaut</span>
             ) : (
               <button type="button" className="button button-gradient" disabled>
-                Paiement bientôt disponible
+                Offert au lancement
               </button>
             )}
           </section>
@@ -38,9 +40,9 @@ export default function Abonnement() {
       </div>
       <h2>Comment ça marche ?</h2>
       <p>
-        Le paiement sécurisé par Stripe sera activé prochainement. En attendant,
-        tu peux préparer ton profil : les informations restent enregistrées et
-        s’afficheront dès que ton abonnement sera actif.
+        Au lancement, Essentiel et Libre sont offerts. Les prix barrés sont les
+        tarifs prévus : ils reviendront par paliers, jusqu’au plein tarif. Rien
+        n’est encaissé tant que le paiement n’est pas ouvert.
       </p>
       <p>
         Le mode incognito, les albums privés et les sections sensibles du profil

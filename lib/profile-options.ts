@@ -180,9 +180,8 @@ export const SUBSCRIPTION_PLANS = [
     price: "Gratuit",
     features: [
       "50 profils à proximité max (GPS)",
-      "Photos persistantes dans les discussions",
-      "Photos éphémères : 2 par jour",
-      "Photos de profil sans limite",
+      "Photos éphémères : 2 par jour (disparaissent 10 s après envoi)",
+      "Photos de profil permanents",
       "Statut lu des messages",
     ],
   },
@@ -193,8 +192,9 @@ export const SUBSCRIPTION_PLANS = [
     features: [
       "Jusqu’à 200 profils à proximité",
       "1 message dans chaque discussion avec match",
-      "Photos éphémères : 5 par jour",
+      "Photos éphémères : 5 par jour (disparaissent 10 s après envoi)",
       "Accusés de réception des messages",
+      "Phrases personnelles à enregistrer",
       "Phrases prédéfinies dans le chat",
       "Mode incognito",
       "Qui a vu mon profil en détail",
@@ -206,8 +206,8 @@ export const SUBSCRIPTION_PLANS = [
     price: "9,99 € / mois",
     features: [
       "Tout Essentiel",
-      "Photos éphémères illimitées",
-      "Photos de profil persistantes",
+      "Photos éphémères illimitées (disparaissent 10 s après envoi)",
+      "Photos de profil permanents",
       "Annulation d’un envoi sous 24 h",
       "Indicateur de frappe et traduction du chat",
       "Voir si le destinataire est en train d’écrire",

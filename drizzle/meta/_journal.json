@@ -141,6 +141,20 @@
       "when": 1795374854506,
       "tag": "0019_absurd_cyclops",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1795394710086,
+      "tag": "0020_kind_kulan_gath",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1795394816516,
+      "tag": "0021_motionless_vulture",
+      "breakpoints": true
     }
   ]
 }

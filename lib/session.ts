@@ -7,9 +7,14 @@ async function getSessionSecret(): Promise<string> {
     const secret = (env as Record<string, unknown>)?.PULSEGAY_SESSION_SECRET;
     if (secret) return String(secret);
   } catch {
-    // Not in a worker context; fall through to process env.
+    // Hors worker : on retombe sur l'environnement du process.
   }
-  return process.env.PULSEGAY_SESSION_SECRET ?? "pulsegay-dev-session-secret-change-me";
+  const fromProcess = process.env.PULSEGAY_SESSION_SECRET;
+  if (fromProcess) return fromProcess;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("PULSEGAY_SESSION_SECRET est obligatoire en production.");
+  }
+  return "pulsegay-dev-session-secret-change-me";
 }
 
 function base64UrlEncode(bytes: Uint8Array): string {
@@ -61,8 +66,9 @@ export async function verifySessionToken(token: string): Promise<string | null> 
   }
 }
 
-export function sessionCookieHeader(token: string): string {
-  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}`;
+export function sessionCookieHeader(token: string, secure = process.env.NODE_ENV === "production"): string {
+  const locked = secure ? "; Secure" : "";
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}${locked}`;
 }
 
 export function clearSessionCookieHeader(): string {

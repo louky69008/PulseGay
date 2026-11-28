@@ -1,10 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+
+function destinationOf(value: string | null) {
+  return value && value.startsWith("/") && !value.startsWith("//") ? value : "/espace?onglet=profils";
+}
 
 export default function ConnexionPage() {
   const router = useRouter();
+  const destination = destinationOf(useSearchParams().get("return_to"));
   const [form, setForm] = useState({ email: "", password: "" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -24,7 +29,7 @@ export default function ConnexionPage() {
         setError(data.error ?? "Connexion impossible.");
         return;
       }
-      router.push("/espace?onglet=profils");
+      router.push(destination);
       router.refresh();
     } catch {
       setError("Connexion impossible.");

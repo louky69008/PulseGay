@@ -59,6 +59,8 @@ type Account = {
   subscriptionUntil?: string | null;
   incognito?: boolean;
   role?: string;
+  phrases?: string[];
+  photos?: DiscoveryMember["photos"];
 };
 type Chill = {
   id: string;
@@ -774,8 +776,8 @@ export default function PulseApp({
     const trimmed = body.trim();
     const chatId = selectedMatch ?? selectedChat;
     if (!chatId || !trimmed || !canChat) return;
-    if (isFreeTier && !trimmed.startsWith("📷 Photo")) {
-      setError("Le chat texte nécessite un abonnement Essentiel ou Libre.");
+    if (isFreeTier && !trimmed.startsWith("📷 Photo") && matchSentCount >= 1) {
+      setError("Le compte gratuit peut envoyer un seul message. L’abonnement Essentiel ou Libre débloque la suite.");
       return;
     }
     if (!isAdminAccount && subscriptionTier === "plus" && matchSentCount >= 1) {
@@ -1093,6 +1095,76 @@ export default function PulseApp({
     );
     if (ok) setTab("profile");
   };
+  const personalPhrases = data.account?.phrases ?? [];
+  const MAX_PROFILE_PHOTOS = 6;
+  const profileGallery = data.account?.photos ?? [];
+
+  const [phraseDraft, setPhraseDraft] = useState("");
+
+  const onSavePhrase = async () => {
+    const draft = phraseDraft.trim();
+    if (preview || busy || !draft || !canWriteText) return;
+    const response = await fetch("/api/pulse", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: location.origin,
+      },
+      body: JSON.stringify({ action: "save-phrase", phrase: draft }),
+    });
+    const result = (await response.json().catch(() => ({}))) as {
+      error?: string;
+    };
+    if (!response.ok) {
+      setError(result.error || "Impossible d’enregistrer la phrase.");
+      return;
+    }
+    setPhraseDraft("");
+    await load(false);
+  };
+
+  const onProfilePhotoDelete = async (id: string) => {
+    if (preview || busy) return;
+    const response = await fetch(
+      `/api/member-photo?id=${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    );
+    if (response.ok) {
+      setFlash("Photo de profil supprimée.");
+      await load(false);
+    } else {
+      setError("La photo de profil n’a pas pu être supprimée.");
+    }
+  };
+
+  const onProfilePhotos = async (files: FileList) => {
+    if (preview || busy) return;
+    const existing = data.account?.photos ?? [];
+    let hasVideo = existing.some((p) => p.is_video);
+    let remaining = Math.max(0, MAX_PROFILE_PHOTOS - existing.length);
+    for (const file of Array.from(files)) {
+      if (remaining <= 0) break;
+      const isVideo =
+        file.type.startsWith("video/") ||
+        file.name.toLowerCase().endsWith(".mp4");
+      if (isVideo && hasVideo) continue;
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("is_video", isVideo ? "1" : "0");
+      const response = await fetch("/api/member-photo", {
+        method: "POST",
+        body: formData,
+      });
+      if (response.ok) {
+        if (isVideo) hasVideo = true;
+        remaining--;
+        await load(false);
+      } else {
+        setError("La photo de profil n’a pas pu être ajoutée.");
+      }
+    }
+  };
+
   const onPortrait = async (file: File) => {
     if (preview) return;
     setBusy(true);
@@ -1789,6 +1861,49 @@ export default function PulseApp({
                       Modifier le profil
                     </button>
                   </div>
+                 {profileGallery.length > 0 && (
+                  <div className="profile-gallery" aria-label="Photos de profil">
+                    {profileGallery.map((photo, i) => (
+                      <div key={photo.id} className="profile-gallery-item">
+                        {photo.is_video ? (
+                          <video src={photo.url} muted preload="metadata" />
+                        ) : (
+                          <img
+                            src={photo.url}
+                            alt={`Photo de profil ${i + 1}`}
+                            loading="lazy"
+                          />
+                        )}
+                        <button
+                          className="profile-gallery-delete"
+                          type="button"
+                          disabled={busy}
+                          aria-label="Supprimer cette photo"
+                          onClick={() => void onProfilePhotoDelete(photo.id)}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {!preview && (
+                  <label className="simple-button profile-photo-upload">
+                    + Ajouter une photo de profil ({profileGallery.length}/6)
+                    <input
+                      type="file"
+                      accept="image/*,video/mp4"
+                      multiple
+                      hidden
+                      disabled={busy}
+                      onChange={(event) => {
+                        const files = event.target.files;
+                        if (files?.length) void onProfilePhotos(files);
+                        event.target.value = "";
+                      }}
+                    />
+                  </label>
+                )}
                 </div>
                 <section className="profile-views" aria-labelledby="profile-views-title">
                   <h3 id="profile-views-title">Qui a vu mon profil</h3>
@@ -2635,6 +2750,46 @@ export default function PulseApp({
                         </option>
                       ))}
                     </select>
+                    {!isFreeTier && (
+                      <div className="personal-phrases" aria-label="Phrases personnelles">
+                        <input
+                          aria-label="Phrase personnelle à enregistrer"
+                          placeholder="Phrase à enregistrer dans le chat"
+                          value={phraseDraft}
+                          maxLength={100}
+                          disabled={busy || !canWriteText}
+                          onChange={(e) => setPhraseDraft(e.target.value.slice(0, 100))}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void onSavePhrase();
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={busy || !phraseDraft.trim() || !canWriteText}
+                          onClick={() => void onSavePhrase()}
+                        >
+                          Enregistrer
+                        </button>
+                        {personalPhrases.length > 0 && (
+                          <div className="personal-phrases-list">
+                            {personalPhrases.map((phrase) => (
+                              <button
+                                key={phrase}
+                                type="button"
+                                className="personal-phrase"
+                                disabled={busy || !canWriteText}
+                                onClick={() => void sendMessage(phrase)}
+                              >
+                                {phrase}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <input
                       aria-label="Votre message"
                       maxLength={1000}

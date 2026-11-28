@@ -10,15 +10,18 @@ export default function Confidentialite() {
       <a href="/">← Accueil PulseGay</a>
       <h1>Confidentialité</h1>
       <p>
-        Cette notice décrit le fonctionnement de la version privée de PulseGay.
+        PulseGay est un site de sorties entre adultes. Cette notice décrit ce
+        qui est enregistré aujourd’hui. Le responsable du traitement sera nommé
+        dans les mentions légales : Loïc, bykenzo@hotmail.fr.
       </p>
 
-      <h2>Profil et majorité</h2>
+      <h2>Compte et majorité</h2>
       <p>
-        La connexion à cet aperçu passe par Sites. PulseGay associe ton profil à
-        l’identifiant transmis par Sites. La date de naissance déclarée sert à
-        vérifier que tu as au moins 18 ans. Les autres membres majeurs voient
-        ton pseudo, ta ville, ta bio et ton âge si tu choisis de l’afficher.
+        L’inscription se fait avec une adresse e-mail et un mot de passe. Le mot
+        de passe est stocké sous forme d’empreinte, jamais en clair. La date de
+        naissance sert uniquement à vérifier que tu as au moins 18 ans. Les
+        autres membres voient ton pseudo, ta ville, ta bio et ton âge si tu
+        choisis de l’afficher.
       </p>
       <p>
         Le fait de rejoindre cette communauté peut révéler des informations
@@ -46,13 +49,11 @@ export default function Confidentialite() {
         candidat. Les signalements sont enregistrés pour la modération.
       </p>
 
-      <h2>Carte et géolocalisation</h2>
+      <h2>Carte</h2>
       <p>
-        Ta position est masquée par défaut. Si tu choisis de la partager,
-        PulseGay enregistre le dernier point partagé et sa date. En mode
-        approximatif, seul le point arrondi est envoyé et conservé. En mode
-        exact, les membres majeurs inscrits peuvent voir le point fourni par
-        ton appareil. Tu peux masquer ta position depuis la carte à tout moment.
+        Ta position est masquée par défaut. Le partage exact est désactivé : si
+        tu apparais sur la carte, seul un point arrondi est enregistré et montré.
+        Tu peux retirer ce point à tout moment.
       </p>
       <p>
         Le fond de carte est chargé auprès d’OpenStreetMap. Ton navigateur lui
@@ -61,11 +62,21 @@ export default function Confidentialite() {
         sont ajoutés par PulseGay.
       </p>
 
-      <h2>Exporter ou supprimer tes données</h2>
+      <h2>Autres services</h2>
       <p>
-        Depuis ton profil, tu peux télécharger les données que tu as fournies au
-        format JSON et supprimer ton profil PulseGay avec les données associées.
-        Ton compte de connexion Sites reste distinct.
+        L’hébergement passe par Cloudflare. Les GIF peuvent être demandés à
+        Tenor. Les suggestions de texte, si tu les utilises, passent par
+        l’API Gemini de Google. Ces services reçoivent seulement ce qui est
+        nécessaire à la fonction utilisée.
+      </p>
+
+      <h2>Durée, export et suppression</h2>
+      <p>
+        Le profil, les messages et les photos restent tant que le compte existe.
+        Depuis ton profil, tu peux télécharger tes données en JSON et supprimer
+        le compte. La suppression retire le profil et les données liées. Un
+        blocage déjà posé sur ton adresse e-mail peut suivre un nouveau compte
+        créé avec la même adresse.
       </p>
       <p>
         En savoir plus sur{" "}
