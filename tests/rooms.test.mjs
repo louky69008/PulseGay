@@ -54,6 +54,54 @@ test("salons : inscription volontaire et retrait uniquement sur son propre profi
   assert.deepEqual((await f.call("a",undefined,"?room=trans-trav"))[1].members,[]);
 });
 
+test("salons supplémentaires : rejoindre les deux thèmes ne retire ni ne duplique le profil général",async(t)=>{
+  const f=fixture(t);
+  const ids=(data)=>data.members.map(member=>member.id).sort();
+  for(const tier of ["free","plus","gold"]) {
+    f.tier("a",tier);
+    const baseline=(await f.call("a",undefined,"?room=general"))[1];
+    const original=baseline.members.find(member=>member.id==="b");
+    assert.ok(original);
+    await f.join("b","trans-trav");await f.join("b","pompeurs");await f.join("b","trans-trav");
+    const general=(await f.call("a",undefined,"?room=general"))[1];
+    assert.deepEqual(ids(general),ids(baseline));
+    assert.equal(general.members.filter(member=>member.id==="b").length,1);
+    for(const room of ["trans-trav","pompeurs"]) {
+      const themed=(await f.call("a",undefined,"?room="+room))[1];
+      assert.deepEqual(ids(themed),["b"]);
+      for(const key of ["id","pseudo","city","age","bio","photo"]) assert.equal(themed.members[0][key],original[key]);
+    }
+    await f.call("b",{action:"room",room:"trans-trav",visible:false});
+    assert.deepEqual((await f.call("a",undefined,"?room=trans-trav"))[1].members,[]);
+    assert.deepEqual(ids((await f.call("a",undefined,"?room=pompeurs"))[1]),["b"]);
+    assert.deepEqual(ids((await f.call("a",undefined,"?room=general"))[1]),ids(baseline));
+    await f.call("b",{action:"room",room:"pompeurs",visible:false});
+    assert.deepEqual(ids((await f.call("a"))[1]),ids(baseline));
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM members").get().n,4);
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM member_rooms WHERE member_id='b'").get().n,0);
+  }
+});
+
+test("profil commun : modification partagée entre salons, likes et conversation conservés après retrait",async(t)=>{
+  const f=fixture(t);await f.join("b","trans-trav");await f.join("b","pompeurs");
+  assert.equal((await f.call("b",{action:"profile",pseudo:"Profil commun",city:"Lyon",bio:"Une seule biographie"}))[0],200);
+  for(const room of ["general","trans-trav","pompeurs"]) {
+    const member=(await f.call("a",undefined,"?room="+room))[1].members.find(member=>member.id==="b");
+    assert.ok(member);assert.equal(member.pseudo,"Profil commun");assert.equal(member.city,"Lyon");assert.equal(member.bio,"Une seule biographie");
+  }
+  await f.call("a",{action:"like",id:"b",liked:true});await f.call("b",{action:"like",id:"a",liked:true});
+  const [sent,message]=await f.call("a",{action:"send-match",id:"b",body:"Même discussion privée"});assert.equal(sent,200);
+  for(const room of ["trans-trav","pompeurs"])await f.call("b",{action:"room",room,visible:false});
+  for(const room of ["general","trans-trav","pompeurs"]) {
+    const data=(await f.call("a",undefined,"?room="+room))[1];
+    assert.equal(data.matches.filter(match=>match.id==="b").length,1);
+  }
+  const messages=(await f.call("b",undefined,"?match=a"))[1].messages;
+  assert.equal(messages.length,1);assert.equal(messages[0].id,message.messageId);assert.equal(messages[0].body,"Même discussion privée");
+  const general=(await f.call("a",undefined,"?room=general"))[1].members.find(member=>member.id==="b");
+  assert.ok(general);assert.equal(general.liked,true);
+});
+
 test("salons : participation exportée uniquement pour soi et supprimée avec le compte",async(t)=>{
   const f=fixture(t);await f.join("b");
   assert.equal((await f.call("b",undefined,"?export=1"))[1].rooms[0].room,"trans-trav");
