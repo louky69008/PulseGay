@@ -78,6 +78,36 @@ try{
   await until(`${cards}.length===1`,'réponse récente retenue');
   assert.equal(await evaluate(`${cards}[0].getAttribute('aria-label')`),'Voir le profil de '+pompeurs.pseudo);
   console.log('PASS liens directs et changements rapides: pas de mélange entre salons');
+
+  // Un like non réciproque doit rester gérable depuis n’importe quel salon.
+  for (const tier of ['free', 'plus', 'gold']) {
+    db.prepare('UPDATE members SET subscription_tier=?,subscription_until=? WHERE id=?')
+      .run(tier, new Date(Date.now() + 86_400_000).toISOString(), viewer.id);
+    await navigate('/espace?onglet=profils&salon=trans-trav');
+    await until(`${cards}.length===1`, 'profil à aimer dans son salon');
+    await evaluate(`document.querySelector(${JSON.stringify('[aria-label="Aimer ' + trans.pseudo + '"]')}).click()`);
+    await until(`document.querySelector(${JSON.stringify('[aria-label="Retirer ' + trans.pseudo + ' des favoris"]')})?.getAttribute('aria-pressed')==='true'`, 'like enregistré');
+    for (const room of ['pompeurs', 'general', 'trans-trav']) {
+      await choose('[aria-label="Choisir un salon"]', room);
+      await until(`document.querySelector('[aria-label="Choisir un salon"]')?.value===${JSON.stringify(room)}`, 'salon sélectionné');
+      await button('Likes');await button('Profils aimés');
+      await until(`document.querySelector('.likes-list')?.textContent.includes(${JSON.stringify(trans.pseudo)})`, 'like conservé hors de son salon');
+      assert.equal((await api('/api/pulse?room=' + room)).data.matches.some(match => match.id === trans.id), false);
+      await button('Profils & salons');
+      await until("document.querySelector('[aria-label=\"Choisir un salon\"]')", 'retour grille');
+    }
+    await choose('[aria-label="Choisir un salon"]', 'pompeurs');
+    await until(`${cards}.length===1&&${cards}[0].getAttribute('aria-label')===${JSON.stringify('Voir le profil de ' + pompeurs.pseudo)}`, 'autre salon chargé');
+    await button('Likes');await button('Profils aimés');
+    await until(`document.querySelector('.likes-list')?.textContent.includes(${JSON.stringify(trans.pseudo)})`, 'like à retirer');
+    await button('Retirer');
+    await until("document.querySelector('[role=tabpanel]')?.textContent.includes('Aucun profil aimé')", 'retrait du like depuis un autre salon');
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM likes WHERE author_id=? AND target_id=?').get(viewer.id, trans.id).n, 0);
+    console.log('PASS profils aimés globaux et retrait hors salon, formule', tier);
+  }
+  db.prepare("UPDATE members SET subscription_tier='free',subscription_until=NULL WHERE id=?").run(viewer.id);
+  await button('Profils & salons');
+  await until("document.querySelector('[aria-label=\"Choisir un salon\"]')", 'retour salons après likes');
   await choose('[aria-label="Choisir un salon"]','after');
   await until("document.querySelector('h2')?.textContent==='After d’After'",'espace annonces');
   await button('J’organise une soirée');

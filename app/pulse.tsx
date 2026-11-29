@@ -127,6 +127,7 @@ export type Data = {
   chills: Chill[];
   applications: Application[];
   members: Member[];
+  likedMembers?: Member[];
   matches: Match[];
   notifications: Notice[];
   advertisements?: Advertisement[];
@@ -407,7 +408,11 @@ export default function PulseApp({
   const load = useCallback(async (syncForms = true, quiet = false, signal?: AbortSignal) => {
     if (room !== activeRoom.current) return;
     if (preview) {
-      setData((current) => ({ ...current, members: room === "general" ? previewFixture?.members ?? [] : [] }));
+      setData((current) => ({
+        ...current,
+        members: room === "general" ? previewFixture?.members ?? [] : [],
+        likedMembers: current.likedMembers ?? (previewFixture?.members ?? []).filter((member) => member.liked),
+      }));
       setDataUpdatedAt(Date.now());
       setLoading(false);
       return;
@@ -424,6 +429,7 @@ export default function PulseApp({
         chills: json.chills ?? [],
         applications: json.applications ?? [],
         members: json.members ?? [],
+        likedMembers: json.likedMembers ?? [],
         matches: json.matches ?? [],
         notifications: json.notifications ?? [],
         advertisements: json.advertisements ?? [],
@@ -495,6 +501,12 @@ export default function PulseApp({
           ...current,
           members: current.members.map((member) =>
             member.id === payload.id ? { ...member, liked: Boolean(payload.liked) } : member),
+          likedMembers: payload.liked
+            ? [
+                ...(current.likedMembers ?? current.members.filter((member) => member.liked)).filter((member) => member.id !== payload.id),
+                ...current.members.filter((member) => member.id === payload.id).map((member) => ({ ...member, liked: true })),
+              ]
+            : (current.likedMembers ?? current.members.filter((member) => member.liked)).filter((member) => member.id !== payload.id),
         }));
       }
       return true;
@@ -560,7 +572,7 @@ export default function PulseApp({
       })),
   ].filter((thread) => !thread.cancelled);
   const matchIds = new Set(data.matches.map((match) => match.id));
-  const outboundLikes = data.members.filter(
+  const outboundLikes = (data.likedMembers ?? data.members).filter(
     (member) => member.id !== data.account?.id && member.liked && !matchIds.has(member.id),
   );
   const activeMatch = data.matches.find((match) => match.id === selectedMatch);

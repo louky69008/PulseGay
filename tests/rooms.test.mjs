@@ -102,6 +102,107 @@ test("profil commun : modification partagée entre salons, likes et conversation
   assert.ok(general);assert.equal(general.liked,true);
 });
 
+test("profils aimés : indépendants du salon et retirables sans match pour chaque formule", async (t) => {
+  const f = fixture(t);
+  await f.join("c", "trans-trav");
+  for (const tier of ["free", "plus", "gold"]) {
+    f.tier("a", tier);
+    assert.equal((await f.call("a", { action: "like", id: "b", liked: true }))[0], 200);
+    for (const room of ["general", "trans-trav", "pompeurs"]) {
+      const [status, data] = await f.call("a", undefined, "?room=" + room);
+      assert.equal(status, 200);
+      assert.deepEqual(data.likedMembers.map(member => member.id), ["b"]);
+      assert.equal(data.likedMembers[0].liked, true);
+      assert.deepEqual(data.matches, []);
+      if (room !== "general") assert.equal(data.members.some(member => member.id === "b"), false);
+    }
+    await f.join("b");
+    await f.call("b", { action: "room", room: "trans-trav", visible: false });
+    assert.deepEqual((await f.call("a", undefined, "?room=trans-trav"))[1].likedMembers.map(member => member.id), ["b"]);
+    assert.equal((await f.call("a", { action: "like", id: "b", liked: false }))[0], 200);
+    assert.deepEqual((await f.call("a", undefined, "?room=trans-trav"))[1].likedMembers, []);
+    assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM likes WHERE author_id='a'").get().n, 0);
+  }
+});
+
+test("profils aimés : le quota de découverte ne cache pas un like existant", async (t) => {
+  const f = fixture(t);
+  for (let i = 0; i < 55; i++) f.add(`active-${i}`);
+  f.sql.prepare("UPDATE members SET last_seen_at=? WHERE id<>'b'").run(new Date().toISOString());
+  await f.call("a", { action: "like", id: "b", liked: true });
+  const [, data] = await f.call("a", undefined, "?room=general");
+  assert.equal(data.members.length, 50);
+  assert.equal(data.members.some(member => member.id === "b"), false);
+  assert.deepEqual(data.likedMembers.map(member => member.id), ["b"]);
+});
+
+test("profils aimés : consentement, majorité, incognito et présence masquée respectés", async (t) => {
+  const f = fixture(t);
+  await f.call("a", { action: "like", id: "b", liked: true });
+  const liked = async () => (await f.call("a", undefined, "?room=pompeurs"))[1].likedMembers;
+  for (const [birthdate, consent] of [["2015-01-01", "ok"], ["invalide", "ok"], ["1990-01-01", ""]]) {
+    f.sql.prepare("UPDATE members SET birthdate=?,consent_at=? WHERE id='b'").run(birthdate, consent);
+    assert.deepEqual(await liked(), []);
+  }
+  f.sql.prepare("UPDATE members SET birthdate='1990-01-01',consent_at='ok',show_age=0,hide_online=1,last_seen_at=? WHERE id='b'").run(new Date().toISOString());
+  let members = await liked();
+  assert.equal(members[0].age, null);
+  assert.equal(members[0].online, false);
+  assert.equal(members[0].recentlyActive, false);
+  assert.equal(Object.hasOwn(members[0], "birthdate"), false);
+  assert.equal(Object.hasOwn(members[0], "details"), false);
+  f.tier("b", "plus");
+  f.sql.prepare("UPDATE members SET incognito=1 WHERE id='b'").run();
+  assert.deepEqual(await liked(), []);
+  f.sql.prepare("UPDATE members SET subscription_until=? WHERE id='b'").run(new Date(Date.now() - 1_000).toISOString());
+  members = await liked();
+  assert.equal(members[0].id, "b");
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM likes WHERE author_id='a' AND target_id='b'").get().n, 1);
+});
+
+test("profils aimés : aucun accès après blocage dans un sens ou dans l’autre", async (t) => {
+  const f = fixture(t);
+  await f.call("a", { action: "like", id: "b", liked: true });
+  for (const [author, target] of [["a", "b"], ["b", "a"]]) {
+    f.sql.prepare("INSERT INTO blocks(author_id,target_id) VALUES(?,?)").run(author, target);
+    assert.deepEqual((await f.call("a", undefined, "?room=general"))[1].likedMembers, []);
+    f.sql.prepare("DELETE FROM blocks WHERE author_id=? AND target_id=?").run(author, target);
+  }
+});
+
+test("premier profil : un salon valide permet l’accueil sans exposer de données", async (t) => {
+  const f = fixture(t);
+  await f.join("b");
+  await f.listing();
+  for (const suffix of ["", "?room=general", "?room=trans-trav", "?room=pompeurs"]) {
+    const [status, data] = await f.call("nouveau", undefined, suffix);
+    assert.equal(status, 200);
+    assert.equal(data.account, null);
+    for (const key of ["members", "likedMembers", "matches", "chills", "applications", "notifications"]) {
+      assert.deepEqual(data[key], []);
+    }
+  }
+  assert.equal((await f.call("nouveau", undefined, "?room=invalide"))[0], 422);
+  assert.equal((await f.call(null, undefined, "?room=general"))[0], 401);
+});
+
+test("premier profil : paramètres sensibles et actions restent refusés avant inscription", async (t) => {
+  const f = fixture(t);
+  for (const suffix of ["?member=b", "?chat=discussion", "?match=b", "?export=1", "?room=general&member=b", "?room=trans-trav&q=Salon"]) {
+    const [status, data] = await f.call("nouveau", undefined, suffix);
+    assert.equal(status, 403);
+    assert.deepEqual(Object.keys(data), ["error"]);
+  }
+  for (const body of [{ action: "like", id: "b", liked: true }, { action: "room", room: "trans-trav", visible: true, consent: true }]) {
+    assert.equal((await f.call("nouveau", body, "?room=general"))[0], 403);
+  }
+  assert.equal((await f.call("nouveau", { action: "profile", pseudo: "Premier profil", birthdate: "1990-01-01", city: "Paris", bio: "", consent: true }, "?room=general"))[0], 200);
+  const [status, data] = await f.call("nouveau", undefined, "?room=general");
+  assert.equal(status, 200);
+  assert.equal(data.account.pseudo, "Premier profil");
+  assert.ok(data.members.length > 0);
+});
+
 test("salons : participation exportée uniquement pour soi et supprimée avec le compte",async(t)=>{
   const f=fixture(t);await f.join("b");
   assert.equal((await f.call("b",undefined,"?export=1"))[1].rooms[0].room,"trans-trav");

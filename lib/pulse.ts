@@ -424,13 +424,17 @@ export async function handlePulse(
       return json({ ok: true });
     }
     if (!account) {
-      if (data || url.search)
+      if (data || [...url.searchParams.keys()].some((key) => key !== "room"))
         fail(403, "Complète ton profil et confirme ta majorité.");
+      if (!isProfileRoom(url.searchParams.get("room") ?? "general"))
+        fail(422, "Salon inconnu.");
       return json({
         account: null,
         chills: [],
         applications: [],
         members: [],
+        likedMembers: [],
+        matches: [],
         notifications: [],
       });
     }
@@ -776,7 +780,7 @@ export async function handlePulse(
         new Date(Date.now() - 5 * 60_000).toISOString(),
       ).run();
       const discoveryLimit = rights.discoveryLimit;
-      const [chills, applications, members, matches, notifications] = await Promise.all([
+      const [chills, applications, members, matches, notifications, likedMembers] = await Promise.all([
         list(
           `
           SELECT c.id,c.owner_id,c.title,c.description,c.category,c.listing_kind,c.city,c.district,c.starts_at,
@@ -844,6 +848,20 @@ export async function handlePulse(
           WHERE a.applicant_id=?1 AND (a.status<>'pending' OR c.cancelled_at IS NOT NULL)
             AND ${noBlock("c.owner_id")} ORDER BY COALESCE(c.cancelled_at,a.decided_at) DESC LIMIT 30
         `,
+          viewerId,
+        ),
+        // Les likes existants sont indépendants du salon et du quota de découverte.
+        list(
+          `SELECT m.id,m.pseudo,m.bio,m.city,m.birthdate,m.show_age,
+             m.last_seen_at,m.hide_online,m.incognito,m.subscription_tier,m.subscription_until,m.role,1 AS liked,
+             EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo
+           FROM members m
+           JOIN likes l ON l.target_id=m.id AND l.author_id=?1
+           WHERE m.id<>?1 AND m.consent_at IS NOT NULL AND m.consent_at<>''
+             AND date(m.birthdate)<=date('now','-18 years')
+             AND (m.incognito=0 OR NOT ${paidSubscriptionSql("m")})
+             AND ${noBlock("m.id")}
+           ORDER BY m.pseudo COLLATE NOCASE,m.id`,
           viewerId,
         ),
       ]);
@@ -927,6 +945,9 @@ export async function handlePulse(
         members: filterDiscoveryMembers(ratedMembers, discoveryOptions, rights.advancedFilters, String(account.city), Date.parse(now)),
         advertisements: await discoveryAdvertisements(db as unknown as AdsDatabase, rights.showAdvertisements),
         matches: ratedMatches,
+        likedMembers: likedMembers.map((member) => memberView({
+          ...member, incognito: subscriptionRights(member).incognito ? member.incognito : 0,
+        })),
         notifications,
       });
     }
