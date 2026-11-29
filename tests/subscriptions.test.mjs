@@ -48,7 +48,7 @@ test("matrice des droits : Gratuit, Essentiel, Libre, expiration et valeur incon
     const rights = subscriptionRights({ subscription_tier: tier });
     assert.equal(rights.discoveryLimit, profiles);
     assert.equal(rights.ephemeralLimit, photos);
-    for (const name of ["readReceipts", "profileViews", "incognito", "privateAlbums", "fullProfile", "savedPhrases", "voice"]) assert.equal(rights[name], paid);
+    for (const name of ["readReceipts", "profileViews", "incognito", "privateAlbums", "fullProfile", "savedPhrases", "voice", "advancedFilters"]) assert.equal(rights[name], paid);
     for (const name of ["typing", "translate", "unsend"]) assert.equal(rights[name], unlimited);
   }
   assert.equal(ephemeralLimit("gold", "member"), null);
@@ -201,4 +201,52 @@ test("l’indicateur de frappe disparaît après rétrogradation du correspondan
   assert.equal((await f.call("a",undefined,"?match=b"))[1].typingPeer,true);
   f.tier("b","free");
   assert.equal((await f.call("a",undefined,"?match=b"))[1].typingPeer,false);
+});
+
+test("filtres présence/âge : requêtes API verrouillées en Gratuit, déblocage aux deux paliers et expiration",async(t)=>{
+  const f=fixture(t);
+  const now=Date.now();
+  f.sql.prepare("UPDATE members SET birthdate='2000-01-01',last_seen_at=? WHERE id='b'").run(new Date(now-60_000).toISOString());
+  f.sql.prepare("UPDATE members SET birthdate='1980-01-01',last_seen_at=? WHERE id='c'").run(new Date(now-2*3_600_000).toISOString());
+  for(const tier of ["free","plus","gold","free"]) {
+    f.tier("a",tier);
+    for(const options of ["filter=online","filter=recent","online=1","recent=1","ageMin=30&ageMax=60","age_min=30&age_max=60"]) {
+      const [status,data]=await f.call("a",undefined,"?"+options);
+      assert.equal(status,tier==="free"?403:200);
+      if(status===200) {
+        if(options.includes("online"))assert.deepEqual(data.members.map(m=>m.id),["b"]);
+        if(options.includes("recent"))assert.deepEqual(data.members.map(m=>m.id).sort(),["b","c"]);
+        if(options.startsWith("age"))assert.deepEqual(data.members.map(m=>m.id),["c"]);
+      }
+    }
+  }
+  f.tier("a","gold","2000-01-01T00:00:00Z");
+  assert.equal((await f.call("a",undefined,"?filter=online"))[0],403);
+});
+
+test("sélection automatique gratuite : actifs puis récents avant LIMIT 50, sans remontée par score",async(t)=>{
+  const f=fixture(t);
+  for(let i=0;i<55;i++)f.add(`ancien-${i}`);
+  f.add("recent");f.add("actif");f.add("masque");
+  const at=(ms)=>new Date(Date.now()-ms).toISOString();
+  f.sql.prepare("UPDATE members SET last_seen_at=?,city='Lyon',details=? WHERE id='recent'").run(at(2*3_600_000),JSON.stringify({gender:"homme",tribes:["Geek"]}));
+  f.sql.prepare("UPDATE members SET last_seen_at=?,city='Lyon' WHERE id='actif'").run(at(30_000));
+  f.sql.prepare("UPDATE members SET last_seen_at=?,hide_online=1 WHERE id='masque'").run(at(1000));
+  const [,data]=await f.call("a");
+  assert.equal(data.members.length,50);
+  assert.deepEqual(data.members.slice(0,2).map(m=>m.id),["actif","recent"]);
+  assert.equal(data.members[0].online,true);assert.equal(data.members[1].online,false);
+  assert.equal(data.members[1].recentlyActive,true);
+  assert.equal((await f.call("a",undefined,"?q=ancien"))[1].members.some(m=>m.id==="actif"),false);
+});
+
+test("filtres payants : présence masquée non révélée et âge masqué non deviné",async(t)=>{
+  const f=fixture(t);f.tier("a","plus");
+  f.sql.prepare("UPDATE members SET last_seen_at=?,hide_online=1,show_age=0 WHERE id='b'").run(new Date().toISOString());
+  f.sql.prepare("UPDATE members SET last_seen_at=? WHERE id='c'").run(new Date(Date.now()-2*86_400_000).toISOString());
+  assert.deepEqual((await f.call("a",undefined,"?filter=online"))[1].members,[]);
+  assert.deepEqual((await f.call("a",undefined,"?filter=recent"))[1].members,[]);
+  const [,filtered]=await f.call("a",undefined,"?ageMin=70&ageMax=90");
+  assert.deepEqual(filtered.members.map(m=>m.id),["b"]);
+  assert.equal(filtered.members[0].age,null);
 });

@@ -8,6 +8,7 @@ import {
   MapPin,
   Search,
   SlidersHorizontal,
+  LockKeyhole,
   X,
 } from "lucide-react";
 import { HEALTH_OPTIONS, IDENTITY_OPTIONS } from "../lib/profile-options";
@@ -16,6 +17,7 @@ import { ProfileSections, type PublicProfileDetails } from "./profile-sections";
 import type { ProfilePhoto } from "../lib/pulse";
 import { discoverySlots, type Advertisement } from "../lib/advertisements";
 import { SponsoredCard } from "./components/sponsored-card";
+import { filterDiscoveryMembers, type DiscoveryFilter } from "../lib/discovery-filters";
 import "./discovery.css";
 
 export type DiscoveryMember = {
@@ -27,6 +29,7 @@ export type DiscoveryMember = {
   photo?: string | null;
   photoOffset?: string;
   online?: boolean;
+  recentlyActive?: boolean;
   joined_at?: string | null;
   liked?: boolean;
   xHandle?: string | null;
@@ -44,10 +47,11 @@ export type DiscoveryMember = {
   photos?: ProfilePhoto[];
   phrases?: string[];
 };
-type Filter = "all" | "online" | "nearby" | "new";
+type Filter = DiscoveryFilter;
 const filters: { id: Filter; label: string }[] = [
   { id: "all", label: "Découvrir" },
   { id: "online", label: "En ligne" },
+  { id: "recent", label: "Récents" },
   { id: "nearby", label: "À proximité" },
   { id: "new", label: "Nouveaux" },
 ];
@@ -75,6 +79,8 @@ function photosOf(m: DiscoveryMember): { url: string; is_video: boolean }[] {
 export function Discovery({
   members,
   advertisements = [],
+  advancedFilters = false,
+  updatedAt,
   ownId,
   ownCity,
   busy,
@@ -89,6 +95,8 @@ export function Discovery({
 }: {
   members: DiscoveryMember[];
   advertisements?: Advertisement[];
+  advancedFilters?: boolean;
+  updatedAt?: number;
   ownId: string;
   ownCity: string | null;
   busy: boolean;
@@ -106,7 +114,8 @@ export function Discovery({
   const [query, setQuery] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [ageMin, setAgeMin] = useState(18);
-  const [ageMax, setAgeMax] = useState(99);
+  const [ageMax, setAgeMax] = useState(120);
+  const [lockedFilter, setLockedFilter] = useState(false);
   const [today] = useState(() => Date.now());
   const dialog = useRef<HTMLDialogElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -117,38 +126,10 @@ export function Discovery({
     () => members.filter((member) => member.id !== ownId),
     [members, ownId],
   );
-  const shown = useMemo(() => {
-    const match = real.filter((member) => {
-      if (filter === "online" && !member.online) return false;
-      if (
-        filter === "nearby" &&
-        (!ownCity ||
-          !member.city ||
-          member.city.trim().toLocaleLowerCase("fr") !==
-            ownCity.trim().toLocaleLowerCase("fr"))
-      )
-        return false;
-      if (
-        filter === "new" &&
-        (!member.joined_at ||
-          !Number.isFinite(Date.parse(member.joined_at)) ||
-          today - Date.parse(member.joined_at) > 30 * 86400000)
-      )
-        return false;
-      if (member.age != null && (member.age < ageMin || member.age > ageMax)) return false;
-      return (
-        !query.trim() ||
-        `${member.pseudo} ${member.city ?? ""} ${member.bio ?? ""}`
-          .toLocaleLowerCase("fr")
-          .includes(query.trim().toLocaleLowerCase("fr"))
-      );
-    });
-    if (filter === "new")
-      match.sort(
-        (a, b) => Date.parse(b.joined_at ?? "") - Date.parse(a.joined_at ?? ""),
-      );
-    return match;
-  }, [real, ownCity, filter, query, today, ageMin, ageMax]);
+  const activeFilter = !advancedFilters && (filter === "online" || filter === "recent") ? "all" : filter;
+  const shown = useMemo(() => filterDiscoveryMembers(real, {
+    filter: activeFilter, ageMin, ageMax, query, city: "",
+  }, advancedFilters, ownCity, updatedAt || today), [real, ownCity, activeFilter, query, today, updatedAt, ageMin, ageMax, advancedFilters]);
   const selected = real.find((member) => member.id === selectedId);
   const person = details?.id === selectedId ? details : selected;
   const heroPhotos = selected && person ? photosOf(person) : [];
@@ -237,31 +218,42 @@ export function Discovery({
           <button
             type="button"
             key={item.id}
-            className={filter === item.id ? "active" : ""}
-            aria-pressed={filter === item.id}
-            onClick={() => setFilter(item.id)}
+            className={activeFilter === item.id ? "active" : ""}
+            aria-pressed={activeFilter === item.id}
+            aria-disabled={!advancedFilters && (item.id === "online" || item.id === "recent")}
+            title={!advancedFilters && (item.id === "online" || item.id === "recent") ? "Réservé à Essentiel et Libre" : undefined}
+            onClick={() => {
+              if (!advancedFilters && (item.id === "online" || item.id === "recent")) { setLockedFilter(true); return; }
+              setLockedFilter(false); setFilter(item.id);
+            }}
           >
-            {item.label}
+            {item.label}{!advancedFilters && (item.id === "online" || item.id === "recent") && <> <LockKeyhole size={10} aria-hidden="true" /></>}
           </button>
         ))}
       </nav>
+      {!advancedFilters && <p className="discovery-filter-info" role={lockedFilter ? "status" : undefined}>
+        Gratuit : jusqu’à 50 profils, actifs puis connexions récentes, actualisés automatiquement.
+        {" "}<a href="/abonnement">Essentiel ou Libre débloquent les filtres En ligne, Connexion récente et Âge.</a>
+      </p>}
       {filtersOpen && (
         <div className="discovery-filter-info">
-          {filter === "nearby"
+          {activeFilter === "nearby"
             ? "À proximité affiche les membres de ta ville."
-            : filter === "new"
+            : activeFilter === "new"
               ? "Nouveaux affiche les profils créés ces 30 derniers jours."
-              : filter === "online"
-                ? "En ligne indique une activité au cours des 15 dernières minutes."
-                : "Choisis un filtre ou recherche un pseudo et une ville."}
+              : activeFilter === "online"
+                ? "En ligne indique une activité au cours des 15 dernières minutes, pas une connexion permanente."
+                : activeFilter === "recent"
+                  ? "Récents affiche les profils dont l’activité visible date de moins de 24 heures."
+                  : "Choisis un filtre ou recherche un pseudo et une ville."}
           <div style={{ marginTop: "0.75rem", display: "flex", gap: "1rem", alignItems: "center", flexWrap: "wrap" }}>
             <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
               Âge min
-              <input type="number" min={18} max={99} value={ageMin} onChange={(e) => setAgeMin(Number(e.target.value) || 18)} style={{ width: 60 }} />
+              <input type="number" min={18} max={ageMax} disabled={!advancedFilters} value={advancedFilters ? ageMin : 18} onChange={(e) => setAgeMin(Number(e.target.value) || 18)} style={{ width: 60 }} />
             </label>
             <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
               Âge max
-              <input type="number" min={18} max={99} value={ageMax} onChange={(e) => setAgeMax(Number(e.target.value) || 99)} style={{ width: 60 }} />
+              <input type="number" min={ageMin} max={120} disabled={!advancedFilters} value={advancedFilters ? ageMax : 120} onChange={(e) => setAgeMax(Number(e.target.value) || 120)} style={{ width: 60 }} />
             </label>
           </div>
         </div>
@@ -294,7 +286,7 @@ export function Discovery({
           </ul>
         ) : <p className="discovery-after-empty">Aucune soirée à venir pour le moment.</p>}
       </section>
-      {filter === "nearby" && (
+      {activeFilter === "nearby" && (
         <p className="discovery-context">
           À proximité signifie ici « dans la même ville »
           {ownCity

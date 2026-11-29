@@ -21,6 +21,7 @@ export function subscriptionRights(account: SubscriptionAccount | null | undefin
     ephemeralLimit: unlimited ? null : tier === "plus" ? 5 : 2,
     textLimit: unlimited ? null : 1,
     readReceipts: paid, profileViews: paid, incognito: paid,
+    advancedFilters: paid,
     privateAlbums: paid, fullProfile: paid, savedPhrases: paid, voice: paid,
     typing: unlimited, translate: unlimited, unsend: unlimited,
   };

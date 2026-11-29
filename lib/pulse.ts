@@ -20,6 +20,7 @@ import { tasteScore } from "./recommandations.ts";
 import { discoveryAdvertisements, type AdsDatabase } from "./advertisements.ts";
 import { callGemini } from "./ai.ts";
 import { subscriptionRights, paidSubscriptionSql, type SubscriptionRights } from "./subscriptions.ts";
+import { activityPresence, readDiscoveryOptions, filterDiscoveryMembers, DiscoveryFilterError, ONLINE_WINDOW_MS, RECENT_WINDOW_MS } from "./discovery-filters.ts";
 
 /** Durée de validité des photos éphémères dans les discussions (auto-effacement ~10 s). */
 export const EPHEMERAL_TTL_MS = 10_000;
@@ -228,11 +229,7 @@ function memberView(row: Row) {
       : null,
     ...(row.last_seen_at !== undefined
       ? {
-          online:
-            Number(row.hide_online ?? 0) === 0 &&
-            Number(row.incognito ?? 0) === 0 &&
-            typeof row.last_seen_at === "string" &&
-            Date.now() - Date.parse(row.last_seen_at) < 15 * 60_000,
+          ...activityPresence(row.last_seen_at, Number(row.hide_online ?? 0) !== 0 || Number(row.incognito ?? 0) !== 0),
         }
       : {}),
     ...(row.liked !== undefined ? { liked: Boolean(row.liked) } : {}),
@@ -763,6 +760,7 @@ export async function handlePulse(
     }
 
     if (!data) {
+      const discoveryOptions = readDiscoveryOptions(url.searchParams, rights.advancedFilters);
       await query(
         "UPDATE members SET last_seen_at=?2 WHERE id=?1 AND (last_seen_at IS NULL OR last_seen_at<?3)",
         viewerId,
@@ -803,10 +801,14 @@ export async function handlePulse(
             EXISTS(SELECT 1 FROM likes l WHERE l.author_id=?1 AND l.target_id=m.id) AS liked
           FROM members m
           WHERE m.id<>?1 AND (m.incognito=0 OR NOT ${paidSubscriptionSql("m")}) AND ${noBlock("m.id")}
-          ORDER BY CASE WHEN m.city=?2 COLLATE NOCASE THEN 0 ELSE 1 END, m.pseudo${discoveryLimit ? ` LIMIT ${discoveryLimit}` : ""}
+          ORDER BY ${rights.advancedFilters ? "" : `CASE WHEN m.hide_online=0 AND m.last_seen_at<=?3 AND m.last_seen_at>?4 THEN 0
+            WHEN m.hide_online=0 AND m.last_seen_at<=?3 AND m.last_seen_at>?5 THEN 1 ELSE 2 END,
+            CASE WHEN m.hide_online=0 AND m.last_seen_at<=?3 THEN m.last_seen_at ELSE NULL END DESC,`}
+            CASE WHEN m.city=?2 COLLATE NOCASE THEN 0 ELSE 1 END, m.pseudo COLLATE NOCASE,m.id${discoveryLimit ? ` LIMIT ${discoveryLimit}` : ""}
         `,
           viewerId,
           String(account.city),
+          ...(!rights.advancedFilters ? [now, new Date(Date.parse(now) - ONLINE_WINDOW_MS).toISOString(), new Date(Date.parse(now) - RECENT_WINDOW_MS).toISOString()] : []),
         ),
         list(
           `SELECT m.id,m.pseudo,m.city,m.birthdate,m.show_age,m.last_seen_at,m.hide_online,m.incognito,m.tags,m.details,
@@ -859,7 +861,8 @@ export async function handlePulse(
           }),
         })),
       );
-      ratedMembers.sort((a, b) => b.score - a.score);
+      // Le Gratuit conserve le classement d’activité automatique établi avant la limite de 50.
+      if (rights.advancedFilters) ratedMembers.sort((a, b) => b.score - a.score);
       // --- Liens matchs : ordre par goût (match mutuel inclut le +30). ---
       const ratedMatches = matches
         .map((row) => ({
@@ -909,7 +912,7 @@ export async function handlePulse(
           address === null ? chill : { ...chill, address },
         ),
         applications,
-        members: ratedMembers,
+        members: filterDiscoveryMembers(ratedMembers, discoveryOptions, rights.advancedFilters, String(account.city), Date.parse(now)),
         advertisements: await discoveryAdvertisements(db as unknown as AdsDatabase, rights.showAdvertisements),
         matches: ratedMatches,
         notifications,
@@ -1295,6 +1298,7 @@ export async function handlePulse(
     return json({ ok: true });
   } catch (error) {
     console.error("handlePulse error:", error instanceof Error ? error.stack : error);
+    if (error instanceof DiscoveryFilterError) return json({ error: error.message }, error.status);
     if (error instanceof HttpError)
       return json({ error: error.message }, error.status);
     console.error(

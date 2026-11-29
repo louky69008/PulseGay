@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
-import { searchChills, searchMembers } from "../../../lib/catalog";
+import { searchChills } from "../../../lib/catalog";
+import { handlePulse } from "../../../lib/pulse";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,6 @@ async function endpoint(request: Request) {
   const q = url.searchParams.get("q") ?? "";
   const city = url.searchParams.get("city") ?? "";
   const category = url.searchParams.get("category") ?? "";
-  const online = url.searchParams.get("online") === "1";
 
   if (type === "chills") {
     const results = await searchChills(env.DB, user.userId, q, city, category);
@@ -34,12 +34,18 @@ async function endpoint(request: Request) {
   }
 
   if (type === "members") {
-    const results = await searchMembers(env.DB, user.userId, q, city, online);
-    return Response.json({ members: results }, { headers: responseHeaders });
+    // Même quota, mêmes droits et mêmes données publiques que la grille principale.
+    const endpoint = new URL("/api/pulse", request.url);
+    for (const key of ["filter", "online", "recent", "ageMin", "ageMax", "age_min", "age_max", "q", "city"]) {
+      const value = url.searchParams.get(key);
+      if (value !== null) endpoint.searchParams.set(key, value);
+    }
+    const response = await handlePulse(new Request(endpoint, { headers: request.headers }), env.DB, user.userId);
+    const result = await response.json() as { members?: unknown[]; error?: string };
+    return Response.json(response.ok ? { members: result.members ?? [] } : { error: result.error }, { status: response.status, headers: responseHeaders });
   }
 
   return Response.json({ error: "Type de recherche inconnu." }, { status: 422, headers: responseHeaders });
 }
 
 export const GET = endpoint;
-path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/app/api/search/route.ts"

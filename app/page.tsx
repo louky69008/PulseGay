@@ -246,7 +246,8 @@ export default async function Home() {
             <h3>Gratuit</h3>
             <p>Découvre la communauté et explore les chills disponibles.</p>
             <ul className="plan-features">
-              <li>50 profils à proximité max (GPS)</li>
+              <li>50 profils maximum, actifs puis connexions récentes</li>
+              <li>Sans sélection En ligne, Connexion récente ou Âge</li>
               <li>Publicités partenaires clairement identifiées</li>
               <li>Photos éphémères : 2 par jour (disparaissent 10 s après envoi)</li>
             </ul>
@@ -263,6 +264,7 @@ export default async function Home() {
               features: [
                 "Profils complets : tribus, corps, santé, voyages",
                 "Jusqu’à 200 profils à proximité",
+                "Filtres En ligne, Connexion récente et Âge",
                 "1 message dans chaque discussion avec match",
                 "Photos éphémères : 5 par jour (disparaissent 10 s après envoi)",
                 "Accusés de lecture des messages",

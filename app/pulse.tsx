@@ -1746,6 +1746,8 @@ export default function PulseApp({
                 key={subscriptionTier}
                 members={data.members}
                 advertisements={rights.showAdvertisements ? (preview ? [HOUSE_AD] : data.advertisements ?? []) : []}
+                advancedFilters={rights.advancedFilters}
+                updatedAt={dataUpdatedAt}
                 ownId={data.account.id}
                 ownCity={data.account.city}
                 busy={busy}

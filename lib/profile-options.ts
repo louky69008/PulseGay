@@ -179,7 +179,8 @@ export const SUBSCRIPTION_PLANS = [
     name: "Gratuit",
     price: "Gratuit",
     features: [
-      "50 profils à proximité max (GPS)",
+      "50 profils maximum, actifs puis connexions récentes",
+      "Sans sélection En ligne, Connexion récente ou Âge",
       "Cartes publicitaires identifiées dans la découverte",
       "Photos éphémères : 2 par jour (disparaissent 10 s après envoi)",
       "Photos de profil permanents",
@@ -192,6 +193,7 @@ export const SUBSCRIPTION_PLANS = [
     features: [
       "Jusqu’à 200 profils à proximité",
       "Sans publicité",
+      "Filtres En ligne, Connexion récente et Âge",
       "1 message dans chaque discussion avec match",
       "Photos éphémères : 5 par jour (disparaissent 10 s après envoi)",
       "Accusés de lecture des messages",
