@@ -223,7 +223,7 @@ export default async function Exemples({
         </section>
       ) : (
         <section className="example-panel">
-          <h2>Chills à venir</h2>
+          <h2>After d’After à venir</h2>
           <ul className="example-list">
             {chills.map(({ name, time, place, category }) => (
               <li key={name}>

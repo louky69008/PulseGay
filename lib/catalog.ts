@@ -90,13 +90,15 @@ export async function searchChills(
   limit = 50,
 ): Promise<Row[]> {
   let sql = `
-    SELECT c.id, c.owner_id, c.title, c.description, c.category, c.city, c.district, c.starts_at,
+    SELECT c.id, c.owner_id, c.title, c.description, c.category, c.listing_kind, c.city, c.district, c.starts_at,
       c.capacity, c.cancelled_at, p.pseudo AS organizer,
       (SELECT COUNT(*) FROM applications a WHERE a.chill_id = c.id AND a.status = 'accepted') AS taken
     FROM chills c JOIN members p ON p.id = c.owner_id
     WHERE c.cancelled_at IS NULL AND c.starts_at > ?1
+      AND NOT EXISTS (SELECT 1 FROM blocks b WHERE
+        (b.author_id=?2 AND b.target_id=c.owner_id) OR (b.target_id=?2 AND b.author_id=c.owner_id))
   `;
-  const params: (string | number | null)[] = [new Date().toISOString()];
+  const params: (string | number | null)[] = [new Date().toISOString(), viewerId];
 
   if (query.trim()) {
     sql += ` AND (LOWER(c.title) LIKE ?${params.length + 1} OR LOWER(c.description) LIKE ?${params.length + 1} OR LOWER(c.city) LIKE ?${params.length + 1})`;
@@ -165,4 +167,3 @@ export function isSensitiveAction(action: string): boolean {
 export function requiresValidation(action: string): boolean {
   return isSensitiveAction(action);
 }
-path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/lib/catalog.ts"

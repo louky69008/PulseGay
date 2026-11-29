@@ -10,7 +10,7 @@ const formats = [
   },
   {
     icon: "☀",
-    title: "Chills tranquilles",
+    title: "Rencontres tranquilles",
     text: "Un café ou un brunch sans pression.",
   },
   {
@@ -50,7 +50,7 @@ export default async function Home() {
           <a href={discoveryEntry} target="_top">
             Découvrir
           </a>
-          <a href="#chills">Chills</a>
+          <a href="#chills">After d’After</a>
           <a href="#communaute">Communauté</a>
           <a href="#premium">Premium</a>
         </nav>
@@ -80,7 +80,7 @@ export default async function Home() {
             Communauté gay et bi · 18+
           </p>
           <h1 id="hero-title">
-            Chills et sorties
+            After d’After
             <br />
             <span>entre mecs</span>
           </h1>
@@ -90,7 +90,7 @@ export default async function Home() {
           </p>
           <ul className="benefit-list">
             {[
-              "Des chills en petit groupe, à ton rythme",
+              "Des After d’After en petit groupe, à ton rythme",
               "Une communauté gay & bi bienveillante",
               "Des sorties qui passent de l’écran à la vraie vie",
               "L’adresse partagée après validation par l’hôte",
@@ -141,7 +141,7 @@ export default async function Home() {
           <span className="strip-icon">✦</span>
           <p>
             <strong>Des idées de sorties</strong>
-            <small>Propose ou rejoins un chill selon tes envies.</small>
+            <small>Propose ou rejoins une soirée After d’After selon tes envies.</small>
           </p>
         </div>
         <div>
@@ -170,7 +170,7 @@ export default async function Home() {
             </h2>
           </div>
           <p>
-            Choisis une ambiance, crée un chill ou rejoins un groupe qui a la
+            Choisis un salon, publie une annonce After d’After ou retrouve des adultes qui ont la
             même envie que toi.
           </p>
         </div>
@@ -181,7 +181,7 @@ export default async function Home() {
               <h3>{f.title}</h3>
               <p>{f.text}</p>
               <a href={entry} target="_top">
-                Explorer les chills <span aria-hidden="true">↗</span>
+                Explorer After d’After <span aria-hidden="true">↗</span>
               </a>
             </article>
           ))}
@@ -210,7 +210,7 @@ export default async function Home() {
             <li>
               <span>02</span>
               <div>
-                <h3>Trouve ou propose un chill</h3>
+                <h3>Trouve ou propose un After d’After</h3>
                 <p>Choisis une sortie en groupe, ou lance ta propre idée.</p>
               </div>
             </li>
@@ -244,7 +244,7 @@ export default async function Home() {
           <div>
             <span className="free-tag">POUR COMMENCER</span>
             <h3>Gratuit</h3>
-            <p>Découvre la communauté et explore les chills disponibles.</p>
+            <p>Découvre les salons et les annonces After d’After disponibles.</p>
             <ul className="plan-features">
               <li>50 profils maximum, actifs puis connexions récentes</li>
               <li>Sans sélection En ligne, Connexion récente ou Âge</li>
@@ -373,7 +373,7 @@ export default async function Home() {
             </p>
           </details>
           <details>
-            <summary>Comment rejoindre un chill ?</summary>
+            <summary>Comment rejoindre une soirée After d’After ?</summary>
             <p>
               Connecte-toi, complète ton profil puis envoie une demande à
               l’hôte. Il peut l’accepter ou la refuser.

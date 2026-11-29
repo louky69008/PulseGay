@@ -49,6 +49,20 @@ export const members = sqliteTable(
   ],
 );
 
+export const memberRooms = sqliteTable(
+  "member_rooms",
+  {
+    member_id: text().notNull().references(() => members.id, { onDelete: "cascade" }),
+    room: text().notNull(),
+    consent_at: text().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.member_id, t.room] }),
+    index("member_rooms_room").on(t.room, t.member_id),
+    check("member_room_choice", sql`${t.room} IN ('trans-trav','pompeurs')`),
+  ],
+);
+
 export const advertisements = sqliteTable(
   "advertisements",
   {
@@ -112,6 +126,7 @@ export const chills = sqliteTable(
     title: text().notNull(),
     description: text().notNull(),
     category: text().notNull(),
+    listing_kind: text().notNull().default("host"),
     city: text().notNull(),
     district: text().notNull(),
     starts_at: text().notNull(),

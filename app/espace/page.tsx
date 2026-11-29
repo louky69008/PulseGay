@@ -4,6 +4,7 @@ import Pulse from "../pulse";
 import { isModerator } from "../../lib/moderation";
 import { isSiteDesigner } from "./owner";
 import { previewData } from "./preview-data";
+import { isProfileRoom } from "../../lib/rooms";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -14,11 +15,15 @@ export const metadata = {
 export default async function Espace({
   searchParams,
 }: {
-  searchParams: Promise<{ onglet?: string | string[] }>;
+  searchParams: Promise<{ onglet?: string | string[]; salon?: string | string[] }>;
 }) {
-  const { onglet } = await searchParams;
-  const initialTab = onglet === "decouvrir" || onglet === "profils" ? "members" : onglet === "profil" ? "profile" : undefined;
-  const user = await requireChatGPTUser(initialTab ? `/espace?onglet=${onglet}` : "/espace");
+  const { onglet, salon } = await searchParams;
+  const initialRoom = isProfileRoom(salon) ? salon : "general";
+  const initialTab = onglet === "after" ? "discover" : onglet === "decouvrir" || onglet === "profils" || isProfileRoom(salon) ? "members" : onglet === "profil" ? "profile" : undefined;
+  const destination = new URLSearchParams();
+  if (typeof onglet === "string") destination.set("onglet", onglet);
+  if (isProfileRoom(salon)) destination.set("salon", salon);
+  const user = await requireChatGPTUser(`/espace${destination.size ? `?${destination}` : ""}`);
   const preview = isSiteDesigner(user.email, env.PULSEGAY_OWNER_EMAIL);
   return (
     <>
@@ -30,6 +35,7 @@ export default async function Espace({
       {user.role === "admin" && <div className="moderation-shortcut"><a href="/administration/publicites">Gérer les publicités</a></div>}
       <Pulse
         initialTab={initialTab}
+        initialRoom={initialRoom}
         previewFixture={preview ? previewData : undefined}
         accountEmail={preview ? "demo@example.test" : user.email}
       />

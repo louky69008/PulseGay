@@ -17,6 +17,7 @@ import {
   parseProfileDetails,
 } from "./profile-options.ts";
 import { tasteScore } from "./recommandations.ts";
+import { isProfileRoom, isThemedRoom } from "./rooms.ts";
 import { discoveryAdvertisements, type AdsDatabase } from "./advertisements.ts";
 import { callGemini } from "./ai.ts";
 import { subscriptionRights, paidSubscriptionSql, type SubscriptionRights } from "./subscriptions.ts";
@@ -300,7 +301,7 @@ export async function handlePulse(
 
   try {
     const account = await query(
-      "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.facebook_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.details,m.subscription_tier,m.subscription_until,m.incognito,m.hide_online,m.role,m.joined_at,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
+      "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.facebook_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.details,m.subscription_tier,m.subscription_until,m.incognito,m.hide_online,m.role,m.joined_at,m.consent_at,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
       viewerId,
     ).first();
     const rights = subscriptionRights(account);
@@ -433,7 +434,9 @@ export async function handlePulse(
         notifications: [],
       });
     }
-    if (ageOf(String(account.birthdate)) < 18)
+    if (!account.consent_at)
+      fail(403, "Confirme ton consentement avant d’accéder à PulseGay.");
+    if (!(ageOf(String(account.birthdate)) >= 18))
       fail(403, "PulseGay est réservé aux adultes.");
     const showReadReceipts = rights.readReceipts;
 
@@ -701,7 +704,7 @@ export async function handlePulse(
     }
 
     if (!data && url.searchParams.has("export")) {
-      const [chills, applications, messages, matchMessages, blocks, likes, reports, portrait, location] =
+      const [chills, applications, messages, matchMessages, blocks, likes, reports, portrait, location, rooms] =
         await Promise.all([
           list(
             `SELECT c.*, p.address FROM chills c LEFT JOIN meeting_places p ON p.chill_id=c.id WHERE c.owner_id=?`,
@@ -724,10 +727,12 @@ export async function handlePulse(
             "SELECT mode,latitude,longitude,updated_at FROM member_locations WHERE member_id=?",
             viewerId,
           ).first(),
+          list("SELECT room,consent_at FROM member_rooms WHERE member_id=? ORDER BY room", viewerId),
         ]);
       return json(
         {
           profile: { ...account, has_photo: undefined },
+          rooms,
           portrait: portrait
             ? {
                 ...portrait,
@@ -761,6 +766,9 @@ export async function handlePulse(
 
     if (!data) {
       const discoveryOptions = readDiscoveryOptions(url.searchParams, rights.advancedFilters);
+      const room = url.searchParams.get("room") ?? "general";
+      if (!isProfileRoom(room)) fail(422, "Salon inconnu.");
+      const ownRooms = (await list("SELECT room FROM member_rooms WHERE member_id=? ORDER BY room", viewerId)).map((entry) => String(entry.room));
       await query(
         "UPDATE members SET last_seen_at=?2 WHERE id=?1 AND (last_seen_at IS NULL OR last_seen_at<?3)",
         viewerId,
@@ -771,10 +779,10 @@ export async function handlePulse(
       const [chills, applications, members, matches, notifications] = await Promise.all([
         list(
           `
-          SELECT c.id,c.owner_id,c.title,c.description,c.category,c.city,c.district,c.starts_at,
+          SELECT c.id,c.owner_id,c.title,c.description,c.category,c.listing_kind,c.city,c.district,c.starts_at,
             c.capacity,c.cancelled_at,p.pseudo AS organizer,a.id AS application_id,a.status,
             ${applicationsCount} AS taken,
-            CASE WHEN c.owner_id=?1 OR (a.status='accepted' AND c.cancelled_at IS NULL)
+            CASE WHEN c.listing_kind='host' AND (c.owner_id=?1 OR (a.status='accepted' AND c.cancelled_at IS NULL))
               THEN place.address ELSE NULL END AS address
           FROM chills c JOIN members p ON p.id=c.owner_id
           LEFT JOIN applications a ON a.chill_id=c.id AND a.applicant_id=?1
@@ -800,14 +808,17 @@ export async function handlePulse(
             EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo,
             EXISTS(SELECT 1 FROM likes l WHERE l.author_id=?1 AND l.target_id=m.id) AS liked
           FROM members m
-          WHERE m.id<>?1 AND (m.incognito=0 OR NOT ${paidSubscriptionSql("m")}) AND ${noBlock("m.id")}
-          ORDER BY ${rights.advancedFilters ? "" : `CASE WHEN m.hide_online=0 AND m.last_seen_at<=?3 AND m.last_seen_at>?4 THEN 0
-            WHEN m.hide_online=0 AND m.last_seen_at<=?3 AND m.last_seen_at>?5 THEN 1 ELSE 2 END,
-            CASE WHEN m.hide_online=0 AND m.last_seen_at<=?3 THEN m.last_seen_at ELSE NULL END DESC,`}
+          WHERE m.id<>?1 AND m.consent_at IS NOT NULL AND m.consent_at<>''
+            AND date(m.birthdate)<=date('now','-18 years') AND (m.incognito=0 OR NOT ${paidSubscriptionSql("m")}) AND ${noBlock("m.id")}
+            AND (?3='general' OR EXISTS (SELECT 1 FROM member_rooms r WHERE r.member_id=m.id AND r.room=?3 AND r.consent_at<>''))
+          ORDER BY ${rights.advancedFilters ? "" : `CASE WHEN m.hide_online=0 AND m.last_seen_at<=?4 AND m.last_seen_at>?5 THEN 0
+            WHEN m.hide_online=0 AND m.last_seen_at<=?4 AND m.last_seen_at>?6 THEN 1 ELSE 2 END,
+            CASE WHEN m.hide_online=0 AND m.last_seen_at<=?4 THEN m.last_seen_at ELSE NULL END DESC,`}
             CASE WHEN m.city=?2 COLLATE NOCASE THEN 0 ELSE 1 END, m.pseudo COLLATE NOCASE,m.id${discoveryLimit ? ` LIMIT ${discoveryLimit}` : ""}
         `,
           viewerId,
           String(account.city),
+          room,
           ...(!rights.advancedFilters ? [now, new Date(Date.parse(now) - ONLINE_WINDOW_MS).toISOString(), new Date(Date.parse(now) - RECENT_WINDOW_MS).toISOString()] : []),
         ),
         list(
@@ -905,6 +916,7 @@ export async function handlePulse(
           incognito: Number(account.incognito) !== 0,
           role: String(account.role ?? "member"),
           rights,
+          rooms: ownRooms,
           phrases: rights.savedPhrases ? await savedPhrases(db, String(account.id)) : [],
           photos: account ? await profilePhotos(db, String(account.id)) : [],
         },
@@ -919,17 +931,32 @@ export async function handlePulse(
       });
     }
 
+    if (data.action === "room") {
+      if (!isThemedRoom(data.room) || typeof data.visible !== "boolean") fail(422, "Choix de salon invalide.");
+      if (data.visible) {
+        if (data.consent !== true) fail(422, "Confirme que tu souhaites apparaître dans ce salon auprès des membres adultes.");
+        await query("INSERT INTO member_rooms(member_id,room,consent_at) VALUES(?,?,?) ON CONFLICT(member_id,room) DO NOTHING", viewerId, data.room, now).run();
+      } else {
+        await query("DELETE FROM member_rooms WHERE member_id=? AND room=?", viewerId, data.room).run();
+      }
+      return json({ ok: true });
+    }
+
     if (data.action === "create") {
+      const listingKind = data.listing_kind ?? "host";
+      if (listingKind !== "host" && listingKind !== "looking") fail(422, "Type d’annonce invalide.");
       const title = value(data, "title", "Le titre", 90, 3);
       const description = value(data, "description", "La description", 2000, 5);
       const category = value(data, "category", "Le type", 24);
       const city = value(data, "city", "La ville", 60);
       const district = value(data, "district", "Le quartier", 70, 0);
-      const dateInput = value(data, "starts_at", "La date du chill", 36);
+      const dateInput = value(data, "starts_at", "La date de l’annonce", 36);
       const start = new Date(dateInput);
-      const capacity = Number(data.capacity);
+      const capacity = listingKind === "looking" ? 150 : Number(data.capacity);
       const address = value(data, "address", "Le lieu de rendez-vous", 240, 0);
-      if (!categories.includes(category)) fail(422, "Ce type de chill n’est pas reconnu.");
+      if (listingKind === "looking" && address) fail(422, "Une recherche de soirée ne doit pas contenir d’adresse privée.");
+      if (!categories.includes(category)) fail(422, "Ce type d’annonce n’est pas reconnu.");
+      if (listingKind === "looking" && category !== "soiree") fail(422, "Une recherche de soirée appartient à After d’After.");
       if (!Number.isFinite(+start) || start <= new Date(now))
         fail(422, "La date doit être dans le futur.");
       if (!Number.isInteger(capacity) || capacity < 1 || capacity > 150)
@@ -937,8 +964,8 @@ export async function handlePulse(
       const id = crypto.randomUUID();
       await db.batch([
         query(
-          `INSERT INTO chills (id,owner_id,title,description,category,city,district,starts_at,capacity)
-          VALUES (?,?,?,?,?,?,?,?,?)`,
+          `INSERT INTO chills (id,owner_id,title,description,category,city,district,starts_at,capacity,listing_kind)
+          VALUES (?,?,?,?,?,?,?,?,?,?)`,
           id,
           viewerId,
           title,
@@ -948,6 +975,7 @@ export async function handlePulse(
           district,
           start.toISOString(),
           capacity,
+          listingKind,
         ),
         query(
           "INSERT INTO meeting_places (chill_id,address) VALUES (?,?)",
@@ -1013,7 +1041,7 @@ export async function handlePulse(
           now,
         ).run();
         if (!result.meta.changes)
-          fail(409, "Vous avez déjà candidaté ou ce chill n’est plus disponible.");
+          fail(409, "Vous avez déjà répondu ou cette annonce n’est plus disponible.");
         break;
       }
       case "decide": {
@@ -1038,7 +1066,7 @@ export async function handlePulse(
         if (!result.meta.changes)
           fail(
             409,
-            "Le chill est complet, terminé ou cette candidature a déjà été traitée.",
+            "L’annonce est complète, terminée ou cette réponse a déjà été traitée.",
           );
         break;
       }
@@ -1050,7 +1078,7 @@ export async function handlePulse(
           viewerId,
         ).run();
         if (!result.meta.changes)
-          fail(404, "Ce chill n’existe pas ou a été annulé.");
+          fail(404, "Cette annonce n’existe pas ou a été annulée.");
         break;
       }
       case "send": {
@@ -1272,7 +1300,7 @@ export async function handlePulse(
               id,
             ).first())
           )
-            fail(404, "Chill introuvable.");
+            fail(404, "Annonce introuvable.");
         } else {
           fail(422, "Type de signalement inconnu.");
         }

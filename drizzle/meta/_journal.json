@@ -183,6 +183,13 @@
       "when": 1795910040641,
       "tag": "0025_direct_advertisements",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1795915979077,
+      "tag": "0026_themed_rooms_after_listings",
+      "breakpoints": true
     }
   ]
 }

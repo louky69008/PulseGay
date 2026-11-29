@@ -18,10 +18,11 @@ export default function Conditions() {
       </p>
       <h2>Ce que tu peux faire</h2>
       <p>
-        Tu peux créer un profil, proposer ou rejoindre un chill, et écrire aux
-        membres qui ont accepté l’échange. L’adresse exacte d’un chill n’est
+        Tu peux créer un profil, consulter les salons thématiques, proposer ou rejoindre un After d’After, et écrire aux
+        membres qui ont accepté l’échange. L’adresse exacte d’une soirée n’est
         donnée qu’aux personnes acceptées par l’organisateur.
       </p>
+      <p>L’affichage d’un profil dans Trans/Trav ou Pompeurs/Pompeuses repose sur un choix volontaire et retirable. La présence dans un salon, la réponse à une annonce ou une acceptation ne valent jamais consentement à une pratique ou à une rencontre. Chacun peut refuser, bloquer ou signaler.</p>
       <h2>Ce qui est interdit</h2>
       <p>
         Pas de harcèlement, pas de contenu illégal, pas d’usurpation, pas de

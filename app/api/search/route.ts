@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { searchChills } from "../../../lib/catalog";
-import { handlePulse } from "../../../lib/pulse";
+import { handlePulse, ageOf } from "../../../lib/pulse";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +29,11 @@ async function endpoint(request: Request) {
   const category = url.searchParams.get("category") ?? "";
 
   if (type === "chills") {
+    const profile = await env.DB.prepare("SELECT birthdate,consent_at FROM members WHERE id=?").bind(user.userId)
+      .first<{ birthdate: string; consent_at: string }>();
+    if (!profile?.consent_at || !(ageOf(profile.birthdate) >= 18)) {
+      return Response.json({ error: "Profil adulte et consentement requis." }, { status: 403, headers: responseHeaders });
+    }
     const results = await searchChills(env.DB, user.userId, q, city, category);
     return Response.json({ chills: results }, { headers: responseHeaders });
   }
@@ -36,7 +41,7 @@ async function endpoint(request: Request) {
   if (type === "members") {
     // Même quota, mêmes droits et mêmes données publiques que la grille principale.
     const endpoint = new URL("/api/pulse", request.url);
-    for (const key of ["filter", "online", "recent", "ageMin", "ageMax", "age_min", "age_max", "q", "city"]) {
+    for (const key of ["room", "filter", "online", "recent", "ageMin", "ageMax", "age_min", "age_max", "q", "city"]) {
       const value = url.searchParams.get(key);
       if (value !== null) endpoint.searchParams.set(key, value);
     }

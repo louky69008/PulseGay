@@ -37,9 +37,12 @@ export default function Confidentialite() {
         dans tes réglages personnels.
       </p>
 
-      <h2>Chills et discussions</h2>
+      <h2>Salons thématiques</h2>
+      <p>Les salons Trans/Trav et Pompeurs/Pompeuses sont des catégories de profils, pas des conversations collectives. Ton profil n’y apparaît que si tu coches volontairement ton accord dans le salon. Ce choix, qui peut révéler un intérêt sensible, est visible aux membres adultes qui consultent le salon ; il ne détermine pas ton genre ni ton orientation. Tu peux consulter un salon sans y apparaître, retirer ton profil à tout moment et retrouver ce choix dans ton export de données. La suppression du compte retire aussi cette participation.</p>
+
+      <h2>After d’After et discussions</h2>
       <p>
-        Les membres majeurs peuvent voir les titres et descriptions des chills,
+        Les membres majeurs peuvent voir les titres et descriptions des annonces After d’After,
         la ville et le quartier. L’adresse saisie dans le champ privé est
         accessible à l’organisateur et aux personnes acceptées. Évite de mettre
         une adresse dans un titre ou une description.

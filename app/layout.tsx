@@ -3,9 +3,9 @@ import "./globals.css";
 import { InstallHint } from "./components/install-hint";
 
 export const metadata: Metadata = {
-  title: "PulseGay — Des sorties et des chills en groupe",
+  title: "PulseGay — Salons et After d’After",
   description:
-    "Rencontre d’autres hommes gays et bis autour de sorties et de chills en groupe. Propose une idée, rejoins un événement et vis le moment.",
+    "Découvre les salons PulseGay et les annonces After d’After entre adultes. Propose une soirée, publie une recherche et échange en privé.",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "PulseGay", statusBarStyle: "default" },
   icons: {

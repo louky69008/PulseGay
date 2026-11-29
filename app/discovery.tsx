@@ -17,6 +17,8 @@ import { ProfileSections, type PublicProfileDetails } from "./profile-sections";
 import type { ProfilePhoto } from "../lib/pulse";
 import { discoverySlots, type Advertisement } from "../lib/advertisements";
 import { SponsoredCard } from "./components/sponsored-card";
+import { RoomNavigation } from "./components/room-navigation";
+import { PROFILE_ROOMS, type ProfileRoom } from "../lib/rooms";
 import { filterDiscoveryMembers, type DiscoveryFilter } from "../lib/discovery-filters";
 import "./discovery.css";
 
@@ -81,6 +83,10 @@ export function Discovery({
   advertisements = [],
   advancedFilters = false,
   updatedAt,
+  room = "general",
+  onRoomChange,
+  visibleInRoom = false,
+  onRoomVisibility,
   ownId,
   ownCity,
   busy,
@@ -97,6 +103,10 @@ export function Discovery({
   advertisements?: Advertisement[];
   advancedFilters?: boolean;
   updatedAt?: number;
+  room?: ProfileRoom;
+  onRoomChange?: (room: ProfileRoom | "after") => void;
+  visibleInRoom?: boolean;
+  onRoomVisibility?: (visible: boolean) => void;
   ownId: string;
   ownCity: string | null;
   busy: boolean;
@@ -200,6 +210,14 @@ export function Discovery({
           </button>
         </div>
       </div>
+      {onRoomChange && <RoomNavigation room={room} onChange={onRoomChange} />}
+      {room !== "general" && <div className="discovery-filter-info">
+        <p>{PROFILE_ROOMS.find((entry) => entry.id === room)?.description}</p>
+        <label className="consent-label"><input type="checkbox" checked={visibleInRoom} disabled={busy} onChange={(event) => onRoomVisibility?.(event.target.checked)} />
+          Je souhaite afficher volontairement mon profil dans ce salon auprès des membres adultes.
+        </label>
+        <p>Tu peux consulter le salon sans t’y afficher. Décoche pour retirer ton profil ; cela ne modifie ni ton genre, ni tes préférences.</p>
+      </div>}
       {searchOpen && (
         <div className="discovery-search">
           <Search size={18} />
@@ -259,7 +277,7 @@ export function Discovery({
         </div>
       )}
       <div className="discovery-intro">
-        <h1>Découvrir</h1>
+        <h1>{room === "general" ? "Découvrir" : PROFILE_ROOMS.find((entry) => entry.id === room)?.label}</h1>
         <p>Des personnes incroyables près de chez vous</p>
         <a className="discovery-example-link" href="/espace/carte">
           <MapPin size={14} aria-hidden="true" /> Carte
@@ -271,7 +289,7 @@ export function Discovery({
       <section className="discovery-after" aria-labelledby="discovery-after-title">
         <header>
           <CalendarDays size={20} aria-hidden="true" />
-          <div><h2 id="discovery-after-title">L’after d’After</h2><p>Soirées en appartement</p></div>
+          <div><h2 id="discovery-after-title">After d’After</h2><p>Soirées en appartement</p></div>
           <button type="button" onClick={() => onApartmentChills()}>Voir les soirées</button>
         </header>
         {apartmentChills.length ? (

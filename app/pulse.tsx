@@ -36,6 +36,8 @@ import {
 import { socialHref } from "../lib/social-links";
 import { subscriptionRights, type SubscriptionRights } from "../lib/subscriptions";
 import { HOUSE_AD, type Advertisement } from "../lib/advertisements";
+import { AFTER_LISTING_KINDS, type ProfileRoom, type ThemedRoom } from "../lib/rooms";
+import { RoomNavigation } from "./components/room-navigation";
 import "./matches.css";
 
 type Account = {
@@ -59,6 +61,7 @@ type Account = {
   details?: ProfileDetails;
   subscriptionTier?: SubscriptionTier;
   rights?: SubscriptionRights;
+  rooms?: ThemedRoom[];
   subscriptionUntil?: string | null;
   incognito?: boolean;
   role?: string;
@@ -70,6 +73,7 @@ type Chill = {
   title: string;
   description: string;
   category: string;
+  listing_kind?: "host" | "looking";
   city: string;
   district: string | null;
   starts_at: string;
@@ -167,17 +171,17 @@ type Tab =
   | "likes"
   | "notifications";
 const tabs: [Tab, string][] = [
-  ["discover", "Accueil"],
-  ["requests", "Mes chills"],
+  ["discover", "After d’After"],
+  ["requests", "Mes annonces"],
   ["messages", "Messages"],
-  ["members", "Les profils en ligne"],
+  ["members", "Profils & salons"],
   ["likes", "Likes"],
   ["profile", "Profil"],
   ["notifications", "Notifications"],
 ];
 const mobileTabs = [
-  ["discover", "Accueil", Home],
-  ["members", "Les profils en ligne", Search],
+  ["discover", "After d’After", Home],
+  ["members", "Profils & salons", Search],
   ["likes", "Likes", Heart],
   ["messages", "Messages", MessageSquare],
   ["profile", "Profil", UserRound],
@@ -315,10 +319,12 @@ function ageAllowed(birthdate: string) {
 
 export default function PulseApp({
   initialTab = "discover",
+  initialRoom = "general",
   previewFixture,
   accountEmail,
 }: {
   initialTab?: "members" | "discover" | "profile";
+  initialRoom?: ProfileRoom;
   previewFixture?: Data;
   accountEmail: string;
 }) {
@@ -333,7 +339,10 @@ export default function PulseApp({
   const [flash, setFlash] = useState("");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("");
+  const [category, setCategory] = useState("soiree");
+  const [room, setRoom] = useState<ProfileRoom>(initialRoom);
+  const activeRoom = useRef<ProfileRoom>(initialRoom);
+  const [listingFilter, setListingFilter] = useState<"all" | "host" | "looking">("all");
   const [applyId, setApplyId] = useState<string | null>(null);
   const [applyNote, setApplyNote] = useState("");
   const [reportTarget, setReportTarget] = useState<{
@@ -388,6 +397,7 @@ export default function PulseApp({
     title: "",
     description: "",
     category: "soiree",
+    listing_kind: "host",
     city: "",
     district: "",
     starts_at: "",
@@ -395,16 +405,18 @@ export default function PulseApp({
     address: "",
   });
   const load = useCallback(async (syncForms = true, quiet = false, signal?: AbortSignal) => {
+    if (room !== activeRoom.current) return;
     if (preview) {
+      setData((current) => ({ ...current, members: room === "general" ? previewFixture?.members ?? [] : [] }));
       setDataUpdatedAt(Date.now());
       setLoading(false);
       return;
     }
     const version = ++loadVersion.current;
     try {
-      const response = await fetch("/api/pulse", { cache: "no-store", signal });
+      const response = await fetch(`/api/pulse?room=${encodeURIComponent(room)}`, { cache: "no-store", signal });
       const json = (await response.json()) as ApiResponse;
-      if (signal?.aborted || version !== loadVersion.current) return;
+      if (signal?.aborted || version !== loadVersion.current || room !== activeRoom.current) return;
       if (!response.ok)
         throw new Error(json.error || "Impossible de charger votre espace.");
       setData({
@@ -445,7 +457,7 @@ export default function PulseApp({
     } finally {
       if (version === loadVersion.current) setLoading(false);
     }
-  }, [preview]);
+  }, [preview, room, previewFixture]);
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
@@ -515,12 +527,13 @@ export default function PulseApp({
           !c.cancelled_at &&
           Date.parse(c.starts_at) > dataUpdatedAt &&
           (!category || c.category === category) &&
+          (listingFilter === "all" || (c.listing_kind ?? "host") === listingFilter) &&
           (!query ||
             `${c.title} ${c.description} ${c.city} ${c.district ?? ""}`
               .toLowerCase()
               .includes(query.toLowerCase())),
       ),
-    [data.chills, category, query, dataUpdatedAt],
+    [data.chills, category, listingFilter, query, dataUpdatedAt],
   );
   const own = data.chills.filter((c) => c.owner_id === data.account?.id);
   const ownById = new Map(own.map((chill) => [chill.id, chill]));
@@ -754,6 +767,21 @@ export default function PulseApp({
     : 0;
   const canWriteText = preview ? rights.textLimit === null || matchSentCount < rights.textLimit : chatCanSendText === true;
   const isGoldTier = rights.unlimited;
+  function selectRoom(next: ProfileRoom | "after") {
+    setQuery("");
+    if (next === "after") { setCategory("soiree"); setListingFilter("all"); setTab("discover"); return; }
+    if (next === room) { setTab("members"); return; }
+    // Invalider immédiatement les lectures du salon précédent.
+    loadVersion.current++;
+    activeRoom.current = next;
+    setData((current) => ({ ...current, members: [] }));
+    setRoom(next); setTab("members");
+  }
+  const onRoomVisibility = async (visible: boolean) => {
+    if (room === "general") return;
+    await act({ action: "room", room, visible, consent: visible }, visible
+      ? "Ton profil est maintenant visible dans ce salon." : "Ton profil a été retiré de ce salon.");
+  };
   const onCreate = async (event: FormEvent) => {
     event.preventDefault();
     if (!create.starts_at) return;
@@ -761,10 +789,12 @@ export default function PulseApp({
       {
         action: "create",
         ...create,
+        category: create.listing_kind === "looking" ? "soiree" : create.category,
+        address: create.listing_kind === "looking" ? "" : create.address,
         capacity: Number(create.capacity),
         starts_at: new Date(create.starts_at).toISOString(),
       },
-      "Chill créé.",
+      "Annonce After d’After publiée.",
     );
     if (ok) {
       setCreate((c) => ({
@@ -775,6 +805,8 @@ export default function PulseApp({
         starts_at: "",
         address: "",
       }));
+      setCategory(create.category);
+      setListingFilter(create.listing_kind === "looking" ? "looking" : "host");
       setTab("discover");
     }
   };
@@ -1285,8 +1317,8 @@ export default function PulseApp({
             </h1>
             <p>
               {data.account
-                ? "Trouve le bon groupe pour ta prochaine sortie."
-                : "Crée ton profil pour accéder aux chills et à la communauté."}
+                ? "Choisis ton salon ou retrouve une annonce After d’After."
+                : "Crée ton profil pour accéder aux salons et à After d’After."}
             </p>
           </div>
           {data.account && (
@@ -1304,7 +1336,7 @@ export default function PulseApp({
                 type="button"
                 onClick={() => setTab("create")}
               >
-                + Créer un chill
+                + Publier une annonce
               </button>
             </div>
           )}
@@ -1352,9 +1384,17 @@ export default function PulseApp({
             </nav>
             {tab === "discover" && (
               <section>
+                <RoomNavigation room="after" onChange={selectRoom} />
+                <h2>After d’After</h2>
+                <p>Soirées privées en appartement entre adultes consentants. Propose une soirée entre hommes ou publie une recherche. Chaque hôte choisit ses invités ; aucune adresse privée n’est publique.</p>
+                <div className="hero-actions">
+                  <button type="button" className="button button-gradient" onClick={() => { setCreate((current) => ({ ...current, category: "soiree", listing_kind: "host" })); setTab("create"); }}>J’organise une soirée</button>
+                  <button type="button" className="button button-outline" onClick={() => { setCreate((current) => ({ ...current, category: "soiree", listing_kind: "looking", address: "" })); setTab("create"); }}>Je cherche une soirée</button>
+                </div>
                 <div className="app-filter">
+                  <select aria-label="Type d’annonce After d’After" value={listingFilter} onChange={(event) => setListingFilter(event.target.value as typeof listingFilter)}><option value="all">Toutes les annonces</option>{AFTER_LISTING_KINDS.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}</select>
                   <input
-                    aria-label="Rechercher un chill"
+                    aria-label="Rechercher une annonce After d’After"
                     placeholder="Rechercher une envie ou une ville…"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
@@ -1377,7 +1417,7 @@ export default function PulseApp({
                     {shown.map((chill) => (
                       <article className="chill-card" key={chill.id}>
                         <div className="chill-card-cover">
-                          <span>{categoryLabel(chill.category)}</span>
+                          <span>{chill.listing_kind === "looking" ? "Recherche de soirée" : categoryLabel(chill.category)}</span>
                         </div>
                         <div className="chill-card-body">
                           <h3>{chill.title}</h3>
@@ -1388,24 +1428,22 @@ export default function PulseApp({
                               {chill.district ? ` · ${chill.district}` : ""}
                             </span>
                             <span>◷ {dateLabel(chill.starts_at)}</span>
-                            <span>
-                              ♧ {chill.taken}/{chill.capacity}
-                            </span>
+                            {chill.listing_kind !== "looking" && <span>♧ {chill.taken}/{chill.capacity}</span>}
                           </div>
-                          <p>Organisé par {chill.organizer}</p>
+                          <p>{chill.listing_kind === "looking" ? "Recherche publiée par" : "Organisé par"} {chill.organizer}</p>
                           {chill.owner_id === data.account?.id ? (
                             <>
-                              <span className="pill-status">Ton chill</span>
+                              <span className="pill-status">Ton annonce</span>
                               <div className="form-actions">
                                 <button
                                   className="simple-button"
                                   type="button"
                                   disabled={busy}
                                   onClick={() => {
-                                    if (window.confirm("Annuler ce chill ?"))
+                                    if (window.confirm("Annuler cette annonce ?"))
                                       void act(
                                         { action: "cancel", id: chill.id },
-                                        "Chill annulé avec succès.",
+                                        "Annonce annulée avec succès.",
                                       );
                                   }}
                                 >
@@ -1432,7 +1470,7 @@ export default function PulseApp({
                                     ? "refusée"
                                     : "en attente"}
                               </span>
-                              {chill.status === "accepted" && (
+                              {chill.status === "accepted" && chill.listing_kind !== "looking" && (
                                 <div className="detail-panel">
                                   <strong>Adresse du rendez-vous</strong>
                                   {chill.address ||
@@ -1461,7 +1499,7 @@ export default function PulseApp({
                             >
                               {chill.taken >= chill.capacity
                                 ? "Complet"
-                                : "Demander à participer"}
+                                : chill.listing_kind === "looking" ? "Proposer une soirée" : "Demander à participer"}
                             </button>
                           )}
                           <div className="form-actions">
@@ -1481,8 +1519,8 @@ export default function PulseApp({
                   </div>
                 ) : (
                   <p className="app-empty">
-                    Aucun chill ne correspond à cette recherche pour le moment.
-                    Tu peux proposer le tien.
+                    Aucune annonce ne correspond à cette recherche pour le moment.
+                    Tu peux publier la tienne.
                   </p>
                 )}
               </section>
@@ -1499,10 +1537,10 @@ export default function PulseApp({
               <section className="app-panel">
                 <h2>Demandes et participations</h2>
                 <p>
-                  Gère les demandes reçues sur tes chills et suis tes
+                  Gère les réponses reçues sur tes annonces et suis tes
                   participations.
                 </p>
-                <h3>Chills organisés</h3>
+                <h3>Mes annonces After d’After</h3>
                 {own.length ? (
                   own.map((chill) => (
                     <div className="application-row" key={chill.id}>
@@ -1521,7 +1559,7 @@ export default function PulseApp({
                   ))
                 ) : (
                   <p className="app-empty">
-                    Tu n’as pas encore organisé de chill.
+                    Tu n’as pas encore publié d’annonce After d’After.
                   </p>
                 )}
                 <h3>Demandes reçues</h3>
@@ -1533,7 +1571,7 @@ export default function PulseApp({
                         <p>{a.note || "Aucun message ajouté."}</p>
                         <span className={`pill-status ${a.status}`}>
                           {ownById.get(a.chill_id)?.cancelled_at
-                            ? "Chill annulé"
+                            ? "Annonce annulée"
                             : a.status === "accepted"
                               ? "Acceptée"
                               : a.status === "rejected"
@@ -1634,14 +1672,14 @@ export default function PulseApp({
                         </p>
                         <span className={`pill-status ${c.status ?? ""}`}>
                           {c.cancelled_at
-                            ? "Chill annulé"
+                            ? "Annonce annulée"
                             : c.status === "accepted"
                               ? "Acceptée"
                               : c.status === "rejected"
                                 ? "Refusée"
                                 : "En attente"}
                         </span>
-                        {!c.cancelled_at && c.status === "accepted" && (
+                        {!c.cancelled_at && c.status === "accepted" && c.listing_kind !== "looking" && (
                           <div className="detail-panel">
                             <strong>Adresse du rendez-vous</strong>
                             {c.address ||
@@ -1664,7 +1702,7 @@ export default function PulseApp({
                   ))
                 ) : (
                   <p className="app-empty">
-                    Tu n’as pas encore demandé à participer à un chill.
+                    Tu n’as pas encore répondu à une annonce After d’After.
                   </p>
                 )}
               </section>
@@ -1687,7 +1725,7 @@ export default function PulseApp({
                 )}
                 {threads.length === 0 && data.matches.length === 0 && (
                   <p className="app-empty">
-                    Tes discussions apparaissent ici après un match ou une candidature à un chill.
+                    Tes discussions privées apparaissent ici après un match ou une réponse à une annonce After d’After.
                   </p>
                 )}
                 {data.matches.length > 0 && (
@@ -1706,7 +1744,7 @@ export default function PulseApp({
                     ))}
                   </div>
                 )}
-                {threads.length > 0 && <h3 className="conversation-heading">Discussions de chill</h3>}
+                {threads.length > 0 && <h3 className="conversation-heading">Discussions After d’After</h3>}
                 {threads.map((thread) => (
                   <button
                     className="thread-row"
@@ -1746,6 +1784,10 @@ export default function PulseApp({
                 key={subscriptionTier}
                 members={data.members}
                 advertisements={rights.showAdvertisements ? (preview ? [HOUSE_AD] : data.advertisements ?? []) : []}
+                room={room}
+                onRoomChange={selectRoom}
+                visibleInRoom={data.account.rooms?.includes(room as ThemedRoom) ?? false}
+                onRoomVisibility={(visible) => void onRoomVisibility(visible)}
                 advancedFilters={rights.advancedFilters}
                 updatedAt={dataUpdatedAt}
                 ownId={data.account.id}
@@ -1753,13 +1795,12 @@ export default function PulseApp({
                 busy={busy}
                 preview={preview}
                 apartmentChills={data.chills
-                  .filter((chill) => chill.category === "soiree" && !chill.cancelled_at && Date.parse(chill.starts_at) > dataUpdatedAt)
+                  .filter((chill) => chill.category === "soiree" && chill.listing_kind !== "looking" && !chill.cancelled_at && Date.parse(chill.starts_at) > dataUpdatedAt)
                   .slice(0, 3)
                   .map((chill) => ({ id: chill.id, title: chill.title, city: chill.city, date: dateLabel(chill.starts_at) }))}
                 onApartmentChills={(title) => {
-                  setCategory("soiree");
+                  selectRoom("after");
                   setQuery(title ?? "");
-                  setTab("discover");
                   window.scrollTo({ top: 0, behavior: "instant" });
                 }}
                 notifications={data.notifications.length}
@@ -2470,12 +2511,12 @@ export default function PulseApp({
               <div className="notice-row" key={n.id ?? i}>
                 <p>
                   {n.cancelled_at
-                    ? "Chill annulé : "
+                    ? "Annonce annulée : "
                     : n.status === "accepted"
                       ? "Demande acceptée : "
                       : n.status === "rejected"
                         ? "Demande refusée : "
-                        : "Chill : "}
+                        : "After d’After : "}
                   {n.title ?? "sans titre"}
                 </p>
                 <small>
@@ -2534,14 +2575,11 @@ export default function PulseApp({
             >
               ×
             </button>
-            <h2 id="apply-title">Rejoindre ce chill</h2>
-            <p>
-              Présente-toi brièvement à l’hôte. Il décidera d’accepter ou non ta
-              demande.
-            </p>
+            <h2 id="apply-title">{data.chills.find((entry) => entry.id === applyId)?.listing_kind === "looking" ? "Proposer une soirée" : "Demander à participer"}</h2>
+            <p>Présente-toi brièvement à l’auteur de l’annonce. Les échanges restent privés et une réponse ne vaut jamais consentement à une pratique.</p>
             <form onSubmit={onApply}>
               <label className="field">
-                Message à l’hôte
+                Message privé à l’auteur de l’annonce
                 <textarea
                   required
                   minLength={2}
@@ -2585,7 +2623,7 @@ export default function PulseApp({
             >
               ×
             </button>
-            <h2 id="chat-title">{selectedMatch ? `Discussion avec ${activeMatch?.pseudo ?? "ton match"}` : "Chat du chill"}</h2>
+            <h2 id="chat-title">{selectedMatch ? `Discussion avec ${activeMatch?.pseudo ?? "ton match"}` : "Discussion After d’After"}</h2>
             <p>{selectedMatch ? "Une conversation privée entre vous deux" : selected?.title || "Discussion privée"}</p>
             {!canChat ? (
               <p className="app-empty">Ce chat n’est pas disponible.</p>
@@ -2842,7 +2880,7 @@ export default function PulseApp({
                     </button>
                   </form>
                 </div>
-                {!selectedMatch && selectedStatus === "accepted" && (
+                {!selectedMatch && selectedStatus === "accepted" && selected?.listing_kind !== "looking" && (
                   <div className="detail-panel">
                     <strong>Adresse réservée aux participants acceptés</strong>
                     {selected?.address ||
@@ -3198,6 +3236,7 @@ function CreateForm({
     title: string;
     description: string;
     category: string;
+    listing_kind: string;
     city: string;
     district: string;
     starts_at: string;
@@ -3208,6 +3247,7 @@ function CreateForm({
     title: string;
     description: string;
     category: string;
+    listing_kind: string;
     city: string;
     district: string;
     starts_at: string;
@@ -3219,12 +3259,19 @@ function CreateForm({
 }) {
   return (
     <section className="app-panel">
-      <h2>Proposer un chill</h2>
+      <h2>Publier dans After d’After</h2>
       <p>
         Donne assez de détails pour que les membres sachent à quoi s’attendre.
         L’adresse exacte reste réservée aux participants acceptés.
       </p>
       <form className="form-grid" onSubmit={onSubmit}>
+        <label className="field field-full">Type d’annonce
+          <select aria-label="Type d’annonce" value={create.listing_kind} onChange={(event) => setCreate({ ...create, listing_kind: event.target.value,
+            ...(event.target.value === "looking" ? { category: "soiree", address: "" } : {}) })}>
+            {AFTER_LISTING_KINDS.map((entry) => <option value={entry.id} key={entry.id}>{entry.label}</option>)}
+          </select>
+        </label>
+        {create.listing_kind === "looking" && <p className="field-full">Indique la ville, la date souhaitée et tes attentes. Les organisateurs pourront te proposer leur soirée en privé. Aucune adresse n’est demandée.</p>}
         <label className="field field-full">
           Titre
           <input
@@ -3253,6 +3300,7 @@ function CreateForm({
           Catégorie
           <select
             value={create.category}
+            disabled={create.listing_kind === "looking"}
             onChange={(e) => setCreate({ ...create, category: e.target.value })}
           >
             {categories.map((c) => (
@@ -3270,6 +3318,7 @@ function CreateForm({
             min="1"
             max="150"
             value={create.capacity}
+            disabled={create.listing_kind === "looking"}
             onChange={(e) => setCreate({ ...create, capacity: e.target.value })}
           />
         </label>
@@ -3306,6 +3355,7 @@ function CreateForm({
           <input
             maxLength={240}
             value={create.address}
+            disabled={create.listing_kind === "looking"}
             onChange={(e) => setCreate({ ...create, address: e.target.value })}
           />
         </label>
@@ -3315,7 +3365,7 @@ function CreateForm({
             type="submit"
             disabled={busy}
           >
-            Publier le chill
+            Publier l’annonce
           </button>
         </div>
       </form>
