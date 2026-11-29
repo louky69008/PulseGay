@@ -247,6 +247,7 @@ export default async function Home() {
             <p>Découvre la communauté et explore les chills disponibles.</p>
             <ul className="plan-features">
               <li>50 profils à proximité max (GPS)</li>
+              <li>Publicités partenaires clairement identifiées</li>
               <li>Photos éphémères : 2 par jour (disparaissent 10 s après envoi)</li>
             </ul>
           </div>

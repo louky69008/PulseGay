@@ -49,6 +49,24 @@ export const members = sqliteTable(
   ],
 );
 
+export const advertisements = sqliteTable(
+  "advertisements",
+  {
+    id: text().primaryKey(),
+    advertiser: text().notNull(),
+    title: text().notNull(),
+    description: text().notNull(),
+    destination: text().notNull(),
+    image: blob({ mode: "buffer" }),
+    active: integer().notNull().default(0),
+    starts_at: text(),
+    ends_at: text(),
+    created_at: text().notNull(),
+    updated_at: text().notNull(),
+  },
+  (t) => [check("advertisement_active", sql`${t.active} IN (0,1)`)],
+);
+
 export const emailVerifications = sqliteTable(
   "email_verifications",
   {

@@ -144,6 +144,10 @@ function stripIcc(bytes: Uint8Array): Uint8Array {
   return bytes;
 }
 
+export function sanitizeAdvertisementImage(bytes: Uint8Array): Uint8Array | null {
+  return validWebP(bytes) ? stripIcc(bytes) : null;
+}
+
 function adult(birthdate: string): boolean {
   const [y, m, d] = birthdate.split("-").map(Number);
   if (!y || !m || !d) return false;

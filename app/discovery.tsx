@@ -14,6 +14,8 @@ import { HEALTH_OPTIONS, IDENTITY_OPTIONS } from "../lib/profile-options";
 import { socialHref } from "../lib/social-links";
 import { ProfileSections, type PublicProfileDetails } from "./profile-sections";
 import type { ProfilePhoto } from "../lib/pulse";
+import { discoverySlots, type Advertisement } from "../lib/advertisements";
+import { SponsoredCard } from "./components/sponsored-card";
 import "./discovery.css";
 
 export type DiscoveryMember = {
@@ -72,6 +74,7 @@ function photosOf(m: DiscoveryMember): { url: string; is_video: boolean }[] {
 
 export function Discovery({
   members,
+  advertisements = [],
   ownId,
   ownCity,
   busy,
@@ -85,6 +88,7 @@ export function Discovery({
   onBlock,
 }: {
   members: DiscoveryMember[];
+  advertisements?: Advertisement[];
   ownId: string;
   ownCity: string | null;
   busy: boolean;
@@ -300,10 +304,12 @@ export function Discovery({
       )}
       {shown.length ? (
         <div className="discovery-grid">
-          {shown.map((member) => {
+          {discoverySlots(shown, advertisements).map((slot) => {
+            if (slot.kind === "advertisement") return <SponsoredCard key={slot.key} advertisement={slot.advertisement} />;
+            const member = slot.member;
             const cardPhoto = firstPhoto(member);
             return (
-            <article className="discovery-card" key={member.id}>
+            <article className="discovery-card" key={slot.key}>
               {cardPhoto ? (
                 <div
                   className="discovery-card-photo"

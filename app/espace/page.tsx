@@ -27,6 +27,7 @@ export default async function Espace({
           <a href="/administration">Modération</a>
         </div>
       )}
+      {user.role === "admin" && <div className="moderation-shortcut"><a href="/administration/publicites">Gérer les publicités</a></div>}
       <Pulse
         initialTab={initialTab}
         previewFixture={preview ? previewData : undefined}

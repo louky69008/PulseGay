@@ -16,6 +16,7 @@ export function subscriptionRights(account: SubscriptionAccount | null | undefin
   const unlimited = admin || tier === "gold";
   return {
     tier, paid, unlimited,
+    showAdvertisements: !paid,
     discoveryLimit: unlimited ? null : tier === "plus" ? 200 : 50,
     ephemeralLimit: unlimited ? null : tier === "plus" ? 5 : 2,
     textLimit: unlimited ? null : 1,

@@ -180,6 +180,7 @@ export const SUBSCRIPTION_PLANS = [
     price: "Gratuit",
     features: [
       "50 profils à proximité max (GPS)",
+      "Cartes publicitaires identifiées dans la découverte",
       "Photos éphémères : 2 par jour (disparaissent 10 s après envoi)",
       "Photos de profil permanents",
     ],
@@ -190,6 +191,7 @@ export const SUBSCRIPTION_PLANS = [
     price: "4,99 € / mois",
     features: [
       "Jusqu’à 200 profils à proximité",
+      "Sans publicité",
       "1 message dans chaque discussion avec match",
       "Photos éphémères : 5 par jour (disparaissent 10 s après envoi)",
       "Accusés de lecture des messages",

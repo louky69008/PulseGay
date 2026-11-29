@@ -35,6 +35,7 @@ import {
 } from "../lib/profile-options";
 import { socialHref } from "../lib/social-links";
 import { subscriptionRights, type SubscriptionRights } from "../lib/subscriptions";
+import { HOUSE_AD, type Advertisement } from "../lib/advertisements";
 import "./matches.css";
 
 type Account = {
@@ -124,6 +125,7 @@ export type Data = {
   members: Member[];
   matches: Match[];
   notifications: Notice[];
+  advertisements?: Advertisement[];
 };
 type Message = {
   id: string;
@@ -412,6 +414,7 @@ export default function PulseApp({
         members: json.members ?? [],
         matches: json.matches ?? [],
         notifications: json.notifications ?? [],
+        advertisements: json.advertisements ?? [],
       });
       setDataUpdatedAt(Date.now());
       const account = json.account;
@@ -1742,6 +1745,7 @@ export default function PulseApp({
               <Discovery
                 key={subscriptionTier}
                 members={data.members}
+                advertisements={rights.showAdvertisements ? (preview ? [HOUSE_AD] : data.advertisements ?? []) : []}
                 ownId={data.account.id}
                 ownCity={data.account.city}
                 busy={busy}

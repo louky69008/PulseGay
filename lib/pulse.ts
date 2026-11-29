@@ -17,6 +17,7 @@ import {
   parseProfileDetails,
 } from "./profile-options.ts";
 import { tasteScore } from "./recommandations.ts";
+import { discoveryAdvertisements, type AdsDatabase } from "./advertisements.ts";
 import { callGemini } from "./ai.ts";
 import { subscriptionRights, paidSubscriptionSql, type SubscriptionRights } from "./subscriptions.ts";
 
@@ -909,6 +910,7 @@ export async function handlePulse(
         ),
         applications,
         members: ratedMembers,
+        advertisements: await discoveryAdvertisements(db as unknown as AdsDatabase, rights.showAdvertisements),
         matches: ratedMatches,
         notifications,
       });

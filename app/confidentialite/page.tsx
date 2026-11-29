@@ -62,6 +62,10 @@ export default function Confidentialite() {
         sont ajoutés par PulseGay.
       </p>
 
+      <h2>Publicité</h2>
+      <p>La formule gratuite peut afficher des cartes identifiées « Publicité · Sponsorisé ». Les formules Essentiel et Libre n’en affichent pas. Les campagnes sont gérées directement par PulseGay, sans régie ni pixel de suivi. Aucun profil, conversation, donnée de santé ou préférence personnelle n’est transmis aux annonceurs ni utilisé pour cibler ces annonces.</p>
+      <p>Les visuels sont hébergés sur PulseGay. Si tu choisis de cliquer sur un lien publicitaire, tu ouvres le site de l’annonceur, qui applique sa propre politique de confidentialité. PulseGay n’envoie ni ton identifiant de membre ni l’adresse de la page visitée avec ce lien.</p>
+
       <h2>Autres services</h2>
       <p>
         L’hébergement passe par Cloudflare. Les GIF peuvent être demandés à

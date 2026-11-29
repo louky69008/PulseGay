@@ -176,6 +176,13 @@
       "when": 1795903811114,
       "tag": "0024_email_verification",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1795910040641,
+      "tag": "0025_direct_advertisements",
+      "breakpoints": true
     }
   ]
 }
