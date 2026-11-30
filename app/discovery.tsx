@@ -227,7 +227,7 @@ export function Discovery({
           {room === "pompeurs" ? (
             <>Pulse<span>Suceurs</span></>
           ) : room === "trans-trav" ? (
-            <>Pulse<span>Trans/Trav</span></>
+            <>Pulse<span>Trans et Trav</span></>
           ) : (
             <>Pulse<span>Gay/Bi</span></>
           )}
