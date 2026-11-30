@@ -39,7 +39,7 @@ export const EPHEMERAL_TTL_MS = 10_000;
  * Nombre maximum de photos éphémères par jour, selon l’abonnement :
  *   - Gratuit (free)   : 2
  *   - Essentiel (plus) : 5
- *   - Sans Limite (gold) et administrateur : illimité
+ *   - Libre (gold) et administrateur : illimité
  */
 export function ephemeralLimit(tier: string, role: string): number | null {
   return subscriptionRights({ subscription_tier: tier, role }).ephemeralLimit;
