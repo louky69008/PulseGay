@@ -641,14 +641,44 @@
   color: #e90f6d;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
-.discovery-theme-trans-trav .discovery-chat {
-  background: rgba(255, 255, 255, 0.92);
-  color: #e90f6d;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
-}
-.discovery-theme-trans-trav .discovery-chat.ready {
+.discovery-theme-trans-trav .discovery-chat,
+.discovery-theme-trans-trav .discovery-chat.ready,
+.discovery-theme-trans-trav .discovery-profile-chat,
+.discovery-theme-trans-trav .discovery-profile-chat.ready {
   background: #e90f6d;
   color: #fff;
+  border-color: #e90f6d;
+}
+
+.discovery-theme-after {
+  --pg-bar: #9d00e3;
+  --pg-bar-ink: #ffffff;
+  --pg-name: #c86bff;
+  --pg-accent: #9d00e3;
+  --pg-filter-active-bg: #1a0a24;
+  --pg-filter-active: #c86bff;
+  --pg-chip-bg: #140818;
+  --pg-chip-border: #4a1a6a;
+  --pg-chip-ink: #d9a6ff;
+  --pg-now: #1ad273;
+}
+
+.discovery-theme-pompeurs .discovery-chat,
+.discovery-theme-pompeurs .discovery-chat.ready,
+.discovery-theme-pompeurs .discovery-profile-chat,
+.discovery-theme-pompeurs .discovery-profile-chat.ready {
+  background: #b0102a;
+  color: #fff;
+  border-color: #b0102a;
+}
+
+.discovery-theme-after .discovery-chat,
+.discovery-theme-after .discovery-chat.ready,
+.discovery-theme-after .discovery-profile-chat,
+.discovery-theme-after .discovery-profile-chat.ready {
+  background: #9d00e3;
+  color: #fff;
+  border-color: #9d00e3;
 }
 .discovery-theme-trans-trav .discovery-card-menu > div {
   background: #fff;
