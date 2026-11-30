@@ -133,6 +133,7 @@ export default function PulseApp({
   const [typingPeer, setTypingPeer] = useState(false);
   const [translations, setTranslations] = useState<Record<string, string>>({});
   const [showGifPicker, setShowGifPicker] = useState(false);
+  const [showLocationShare, setShowLocationShare] = useState(false);
   const [gifQuery, setGifQuery] = useState("");
   const [gifResults, setGifResults] = useState<{ id: string; description: string; url: string; preview: string }[]>([]);
   const [gifLoading, setGifLoading] = useState(false);
