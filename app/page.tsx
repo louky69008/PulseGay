@@ -162,69 +162,68 @@ export default async function Home() {
         </div>
       </header>
 
-      <section className="hero wrap" aria-labelledby="hero-title">
+      <section className="hero wrap liquid-glass liquid-glass--round" aria-labelledby="hero-title">
         <div className="hero-bands" aria-hidden="true">
           <span className="hero-band hero-band--pulse" />
           <span className="hero-band hero-band--trav" />
           <span className="hero-band hero-band--trans" />
         </div>
-        <div className="hero-copy">
-          <p className="eyebrow hero-accueil-label">Accueil</p>
-          <h1 id="hero-title">
-            Pulse<span>Gay</span>
-          </h1>
-          <p className="hero-lede">
-            Une communauté gay, bi, bienveillante.
-          </p>
-          <div className="hero-salons-block">
-            <p className="hero-salons-title">les SALONS :</p>
-            <ul className="hero-salons-list">
-              <li>
-                <a href={salonEntry("general")} target="_top">
-                  General GAY BI
-                </a>
-              </li>
-              <li>
-                <a href={salonEntry("trans-trav")} target="_top">
-                  TRANS + TRAV
-                </a>
-              </li>
-              <li>
-                <a href={salonEntry("pompeurs")} target="_top">
-                  Les Pompeurs
-                </a>
-              </li>
-              <li>
-                <a href={salonEntry("after")} target="_top">
-                  Soirée TOUZE
-                </a>
-              </li>
-            </ul>
+        <h1 id="hero-title" className="hero-brand-center">
+          PulseGay
+        </h1>
+        <div className="hero-body">
+          <div className="hero-copy">
+            <p className="hero-accueil-label">Accueil</p>
+            <div className="hero-salons-block">
+              <p className="hero-salons-title">les salons :</p>
+              <ul className="hero-salons-list">
+                <li>
+                  <a href={salonEntry("general")} target="_top">
+                    Général Gay Bi
+                  </a>
+                </li>
+                <li>
+                  <a href={salonEntry("trans-trav")} target="_top">
+                    Trans Trav
+                  </a>
+                </li>
+                <li>
+                  <a href={salonEntry("pompeurs")} target="_top">
+                    Les Pompeurs
+                  </a>
+                </li>
+                <li>
+                  <a href={salonEntry("after")} target="_top">
+                    Soirée Touze
+                  </a>
+                </li>
+              </ul>
+            </div>
+            <div className="hero-actions">
+              <a
+                className="button button-gradient button-large"
+                href={designer ? entry : "/inscription"}
+                target="_top"
+              >
+                {designer ? "Ouvrir l’aperçu" : "Créer un compte"}{" "}
+                <span aria-hidden="true">→</span>
+              </a>
+              <a
+                className="button button-outline button-large"
+                href={entry}
+                target="_top"
+              >
+                {designer ? "Espace" : "Se connecter"}
+              </a>
+            </div>
           </div>
-          <div className="hero-actions">
-            <a
-              className="button button-gradient button-large"
-              href={designer ? entry : "/inscription"}
-              target="_top"
-            >
-              {designer ? "Ouvrir l’aperçu" : "Créer un compte"}{" "}
-              <span aria-hidden="true">→</span>
-            </a>
-            <a
-              className="button button-outline button-large"
-              href={entry}
-              target="_top"
-            >
-              {designer ? "Espace" : "Se connecter"}
-            </a>
+          <div
+            className="hero-art"
+            role="img"
+            aria-label="Cadre photo — emplacement pour le visuel Accueil"
+          >
+            <div className="hero-frame" />
           </div>
-        </div>
-        <div
-          className="hero-art"
-          role="img"
-          aria-label="Deux hommes, ambiance PulseGay"
-        >
-          <div className="hero-photo" />
         </div>
       </section>
 
