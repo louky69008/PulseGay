@@ -344,7 +344,7 @@ export async function handlePulse(
 
   try {
     const account = await query(
-      "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.facebook_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.details,m.subscription_tier,m.subscription_until,m.incognito,m.hide_online,m.role,m.joined_at,m.consent_at,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
+      "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.facebook_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.details,m.subscription_tier,m.subscription_until,m.incognito,m.hide_online,m.role,m.joined_at,m.consent_at,m.discovery_quota_started_at,m.discovery_quota_used,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
       viewerId,
     ).first();
     const rights = subscriptionRights(account);
