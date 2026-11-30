@@ -11,7 +11,34 @@ import {
 } from "../lib/seo";
 import { formatEuro, offersForTier, TIER_LABEL } from "../lib/pricing";
 import { FREE_DISCOVERY_QUOTA } from "../lib/subscriptions";
-import { SALON_TILES } from "./components/room-navigation";
+
+/** Aligné sur le bandeau salons de l’app (Accueil n’importe pas le composant client). */
+const HOME_SALONS = [
+  {
+    id: "general",
+    label: "Pulse",
+    sub: "Gay / Bi / Hétéro",
+    image: "/salons/general.svg",
+  },
+  {
+    id: "pompeurs",
+    label: "Les suceurs",
+    sub: "Pompeurs",
+    image: "/salons/pompeurs.svg",
+  },
+  {
+    id: "trans-trav",
+    label: "Trans / Trav",
+    sub: "Salon dédié",
+    image: "/salons/trans-trav.svg",
+  },
+  {
+    id: "after",
+    label: "After d’After",
+    sub: "Soirées appart",
+    image: "/salons/after.svg",
+  },
+] as const;
 
 export const metadata: Metadata = {
   title: { absolute: `${SITE_NAME} — ${SITE_TAGLINE}` },
