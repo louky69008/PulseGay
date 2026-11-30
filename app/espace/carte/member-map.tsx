@@ -10,7 +10,14 @@ type Position = {
   longitude: number;
   updatedAt: string;
 };
-type Member = Position & { id: string; pseudo: string; city: string; photo: string | null; photoOffset?: string };
+type Member = Position & {
+  id: string;
+  pseudo: string;
+  city: string;
+  photo: string | null;
+  photoOffset?: string;
+  online?: boolean;
+};
 export type MapData = { own: Position | null; members: Member[] };
 type Sharing = Position["mode"] | "hidden";
 const precision = { approximate: "Position approximative", exact: "Position exacte" };
