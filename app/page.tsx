@@ -163,22 +163,21 @@ export default async function Home() {
       </header>
 
       <section
-        className="hero hero--neon-v3 wrap liquid-glass liquid-glass--round liquid-glass--dark"
+        className="hero hero--neon-v3 wrap"
         aria-labelledby="hero-title"
       >
-        {/* Assets exacts Neon Orbital V3 — pas de réinterprétation */}
-        <div className="hero-v3-bg" aria-hidden="true">
+        {/* Neon Orbital V3 — bande 3 couleurs à gauche (asset dédié, sans texte maquette) */}
+        <div className="hero-v3-bands" aria-hidden="true">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            className="hero-v3-full"
-            src="/accueil/neon-orbital-v3-full.jpg"
+            src="/accueil/neon-orbital-v3-bands.jpg"
             alt=""
-            width={1280}
-            height={720}
+            width={480}
+            height={300}
           />
         </div>
         <div className="hero-copy">
-          <p className="brand hero-v3-brand" aria-hidden="false">
+          <p className="brand hero-v3-brand">
             <span className="brand-symbol">♥</span>
             <span>
               Pulse<span>Gay</span>
@@ -208,7 +207,7 @@ export default async function Home() {
               <span aria-hidden="true">→</span>
             </a>
             <a
-              className="button button-outline button-large liquid-glass liquid-glass--pill liquid-glass--dark"
+              className="button button-outline button-large"
               href={entry}
               target="_top"
             >
@@ -220,6 +219,11 @@ export default async function Home() {
               ? "Aperçu concepteur · données fictives."
               : "18+ · inscription gratuite · paiement Stripe optionnel."}
           </p>
+          <ul className="hero-v3-trust">
+            <li>Profils vérifiés</li>
+            <li>Vie privée d’abord</li>
+            <li>Salons curatés</li>
+          </ul>
         </div>
         <div
           className="hero-art"
