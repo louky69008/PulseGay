@@ -146,28 +146,29 @@ button {
   min-width: 204px;
   min-height: 49px;
 }
-/* FULL VIEWPORT — 100vw/100vh, edge-to-edge, zero cadre */
+/* FULL VIEWPORT — 100vw/100vh, bords 0, zéro calque/cadre */
 .site-shell:has(.hero-stage) {
-  overflow-x: clip;
-  background: #050308;
+  overflow: visible;
+  background: #000;
+  max-width: none;
+  width: 100%;
+  margin: 0;
+  padding: 0;
 }
 .hero-stage {
   position: relative;
-  left: 50%;
-  right: auto;
   width: 100vw;
   max-width: none;
-  margin-left: -50vw;
-  margin-right: 0;
+  margin: 0;
+  margin-left: calc(50% - 50vw);
+  padding: 0;
   height: 100vh;
-  min-height: 100vh;
-  max-height: none;
-  background: #050308;
+  min-height: 100svh;
+  background: #000;
   border: 0;
   border-radius: 0;
   box-shadow: none;
   overflow: hidden;
-  isolation: isolate;
 }
 .site-header--on-stage {
   position: absolute;
@@ -181,6 +182,7 @@ button {
   padding: 0 clamp(16px, 3vw, 40px);
   margin: 0;
   color: #f4eef8;
+  background: transparent;
   box-sizing: border-box;
 }
 .site-header--on-stage .desktop-nav a {
@@ -201,66 +203,83 @@ button {
   color: #fff;
   background: #ffffff10;
 }
-/* LOCK Accueil — bande gauche 3 couleurs (plein bord) */
+/* LOCK — bande G 3 couleurs, touche bord gauche, nette */
 .hero-band--left {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: 52vw;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 42vw;
   max-width: none;
-  height: 100%;
+  margin: 0;
+  padding: 0;
   z-index: 1;
   pointer-events: none;
   border: 0;
   border-radius: 0;
+  opacity: 1;
+  background:
+    radial-gradient(ellipse 90% 70% at 8% 18%, #ffe08a 0%, transparent 55%),
+    radial-gradient(ellipse 80% 60% at 22% 42%, #ff2fd3 0%, transparent 58%),
+    radial-gradient(ellipse 70% 55% at 12% 78%, #7c3aed 0%, transparent 60%),
+    linear-gradient(
+      115deg,
+      #f6d38a 0%,
+      #ff4fd8 38%,
+      #7c3aed 72%,
+      transparent 100%
+    );
 }
-.hero-band--left img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: left center;
-  display: block;
-}
-/* LOCK Accueil — bande droite plein bord */
+/* LOCK — bande D, touche bord droit, sans mask/overlay */
 .hero-band--right {
   position: absolute;
-  inset: 0 0 0 auto;
-  width: 55vw;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 48vw;
   max-width: none;
-  height: 100%;
+  margin: 0;
+  padding: 0;
   z-index: 1;
   pointer-events: none;
   border: 0;
   border-radius: 0;
-  background:
-    radial-gradient(ellipse at 72% 58%, #e708ce66 0%, transparent 58%),
-    linear-gradient(
-      205deg,
-      #f6d38a 0%,
-      #ff4fd8 36%,
-      #7c3aed 68%,
-      #050308 100%
-    );
-  opacity: 0.9;
+  opacity: 1;
   clip-path: none;
-  mask-image: linear-gradient(90deg, transparent 0%, #000 28%);
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 28%);
+  mask-image: none;
+  -webkit-mask-image: none;
+  background:
+    radial-gradient(ellipse 85% 65% at 88% 72%, #ff4fd8 0%, transparent 55%),
+    radial-gradient(ellipse 70% 50% at 92% 28%, #f6d38a 0%, transparent 50%),
+    linear-gradient(
+      245deg,
+      transparent 0%,
+      #7c3aed 42%,
+      #ff4fd8 72%,
+      #f6d38a 100%
+    );
 }
+/* Téléphone — pas de carré letterbox */
 .hero-phone-full {
   position: absolute;
   z-index: 2;
+  top: 8vh;
   right: 0;
-  top: 0;
-  bottom: 0;
-  width: 50vw;
+  bottom: 4vh;
+  width: 46vw;
   max-width: none;
-  height: 100%;
+  height: auto;
+  max-height: 88vh;
   margin: 0;
+  padding: 0;
   display: block;
   object-fit: contain;
-  object-position: right center;
-  filter: drop-shadow(0 20px 50px #e708ce55) drop-shadow(0 10px 28px #000a);
+  object-position: right bottom;
   border: 0;
   border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 18px 40px #0008);
 }
 .hero {
   position: relative;
