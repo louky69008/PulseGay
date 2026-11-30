@@ -162,7 +162,11 @@ export default async function Home() {
         </div>
       </header>
 
-      <section className="hero wrap" aria-labelledby="hero-title">
+      {/* FULL VIEWPORT — bandeaux G/D + téléphone, sans cadre */}
+      <section
+        className="hero-stage"
+        aria-label="Visuel Accueil bandeaux et téléphone"
+      >
         {/* LOCK: bande 3 couleurs gauche — ne pas retirer */}
         <div className="hero-band hero-band--left" aria-hidden="true">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -175,6 +179,18 @@ export default async function Home() {
         </div>
         {/* LOCK: bande droite — ne pas retirer */}
         <div className="hero-band hero-band--right" aria-hidden="true" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          className="hero-phone-full"
+          src="/accueil/neon-orbital-v3-phone.jpg"
+          alt=""
+          width={560}
+          height={640}
+        />
+      </section>
+
+      {/* Ancien Accueil — copy + CTAs (bas intact) */}
+      <section className="hero wrap" aria-labelledby="hero-title">
         <div className="hero-copy">
           <p className="eyebrow">
             <span className="eyebrow-spark" aria-hidden="true">
@@ -220,20 +236,6 @@ export default async function Home() {
               ? "Aperçu concepteur · données fictives."
               : "18+ · inscription gratuite · paiement Stripe optionnel."}
           </p>
-        </div>
-        <div
-          className="hero-art"
-          role="img"
-          aria-label="Encart téléphone PulseGay"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            className="hero-phone-inset"
-            src="/accueil/neon-orbital-v3-phone.jpg"
-            alt=""
-            width={560}
-            height={640}
-          />
         </div>
       </section>
 
