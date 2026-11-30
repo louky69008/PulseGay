@@ -1094,16 +1094,18 @@ export default function PulseApp({
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Même retour à l’accueil que le logo. */}
             <a href="/">Le site</a>
             {data.account && <a href="/espace/exemples">Voir les exemples</a>}
-            {preview && <span>Mode concepteur</span>}
-            <button
-              type="button"
-              onClick={async () => {
-                await fetch("/api/auth/logout", { method: "POST" });
-                window.location.href = "/";
-              }}
-            >
-              Déconnexion
-            </button>
+            {preview && <span className="designer-chip">Aperçu</span>}
+            {!preview && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await fetch("/api/auth/logout", { method: "POST" });
+                  window.location.href = "/";
+                }}
+              >
+                Déconnexion
+              </button>
+            )}
           </div>
         </div>
       </header>
