@@ -396,6 +396,20 @@ button {
 .format-card a span {
   margin-left: 4px;
 }
+.home-salon-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  object-fit: cover;
+  box-shadow: 0 4px 14px #25134922;
+}
+.home-salon-card {
+  min-height: 220px;
+}
+.home-after-steps {
+  margin: 0 0 28px;
+  max-width: 640px;
+}
 .how-section {
   background: #f3eefb;
 }
