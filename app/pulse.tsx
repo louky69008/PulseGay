@@ -1141,7 +1141,7 @@ export default function PulseApp({
             </div>
           )}
         </div>
-        {preview && (
+        {preview && tab !== "members" && (
           <p className="status-line success" role="status">
             Aperçu du site avec des profils et des sorties fictifs. Aucune inscription requise.
           </p>
