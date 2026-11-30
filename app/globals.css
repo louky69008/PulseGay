@@ -283,9 +283,20 @@ button {
   height: 100%;
   min-height: 530px;
   position: relative;
-  overflow: hidden;
+  z-index: 2;
+  overflow: visible;
   border-radius: 27px;
   background: radial-gradient(ellipse at 76% 60%, #f9d8fa 0, white 72%);
+  display: grid;
+  place-items: center;
+  padding: 28px 24px;
+}
+/* LOCK Accueil — encart téléphone / maquette */
+.hero-phone-inset {
+  width: min(100%, 340px);
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 16px 40px #e708ce44) drop-shadow(0 8px 20px #0006);
 }
 .hero-photo {
   position: absolute;
