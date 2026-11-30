@@ -112,8 +112,8 @@ function MapView({ members, own, city }: { members: Member[]; own: Position | nu
         icon: leaflet.divIcon({
           html: marker,
           className: "pulse-map-marker",
-          iconSize: [40, 40],
-          iconAnchor: [20, 20],
+          iconSize: [46, 46],
+          iconAnchor: [23, 23],
         }),
         title: label,
         alt: label,
