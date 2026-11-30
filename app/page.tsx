@@ -227,7 +227,7 @@ export default async function Home() {
           </p>
         </div>
         <div className="format-grid home-salon-grid">
-          {SALON_TILES.map((tile) => (
+          {HOME_SALONS.map((tile) => (
             <article className="format-card home-salon-card" key={tile.id}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
