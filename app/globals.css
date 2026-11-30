@@ -242,11 +242,15 @@ button {
   place-items: center;
   padding: 24px;
 }
-/* Accueil : une seule photo (téléphone Neon Orbital) */
+/* Accueil : une seule photo */
 .hero-phone-only {
-  width: min(100%, 360px);
+  width: min(100%, 320px);
   height: auto;
+  max-height: 480px;
+  object-fit: cover;
+  object-position: center top;
   display: block;
+  border-radius: 22px;
   filter: drop-shadow(0 14px 36px #8e1ad455);
 }
 .hero-photo,
