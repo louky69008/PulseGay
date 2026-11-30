@@ -1096,6 +1096,7 @@ export async function handlePulse(
           ...member, incognito: subscriptionRights(member).incognito ? member.incognito : 0,
         })),
         notifications,
+        discoveryQuota,
       });
     }
 
