@@ -1588,14 +1588,18 @@ export default function PulseApp({
                 room={room}
                 visibleInRoom={data.account.rooms?.includes(room as ThemedRoom) ?? false}
                 onRoomVisibility={(visible) => void onRoomVisibility(visible)}
-                multiRooms={rights.multiRooms}
-                onUpgradeMultiRooms={() => {
-                  window.location.href = "/abonnement";
-                }}
+                multiRooms={preview || rights.multiRooms}
+                onUpgradeMultiRooms={
+                  preview
+                    ? undefined
+                    : () => {
+                        window.location.href = "/abonnement";
+                      }
+                }
                 onLikes={() => setTab("likes")}
                 onMessages={() => setTab("messages")}
                 onProfile={() => setTab("profile")}
-                advancedFilters={rights.advancedFilters}
+                advancedFilters={preview || rights.advancedFilters}
                 updatedAt={dataUpdatedAt}
                 ownId={data.account.id}
                 ownCity={data.account.city}
