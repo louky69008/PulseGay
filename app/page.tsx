@@ -218,12 +218,25 @@ export default async function Home() {
           <div>
             <p className="eyebrow">SALONS</p>
             <h2>
-              Choisis ton <span>espace.</span>
+              Plusieurs ambiances. <span>Une connexion claire.</span>
             </h2>
           </div>
           <p>
-            Même bandeau que dans l’app : Pulse, Suceurs, Trans/Trav, After.
-            Chaque salon ouvre sa propre grille.
+            PulseGay réunit plusieurs salons : le général Pulse Gay / Bi, Trans,
+            Trav, Pompeurs (Les suceurs) et After d’After. Tu choisis où tu
+            apparais — et tu restes visible seulement là.
+          </p>
+        </div>
+        <div className="home-salon-pitch">
+          <p>
+            <strong>En Gratuit, un salon à la fois.</strong> Dès que tu te
+            connectes à un salon, tu es déconnecté des autres. Simple, net, sans
+            profil fantôme ailleurs.
+          </p>
+          <p>
+            <strong>Envie d’être partout ?</strong> L’option payante multi-salons
+            (Essentiel / Libre) te laisse rester visible dans plusieurs salons en
+            même temps.
           </p>
         </div>
         <div className="format-grid home-salon-grid">
