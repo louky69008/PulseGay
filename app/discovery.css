@@ -431,6 +431,14 @@
 }
 
 .discovery-now {
+  /* Jamais au milieu de la photo — uniquement dans la rangée bas */
+  position: static !important;
+  inset: auto !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none !important;
   flex: 0 1 auto;
   max-width: calc(100% - 72px);
   background: var(--pg-now);
