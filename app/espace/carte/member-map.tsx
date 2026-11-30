@@ -276,15 +276,6 @@ export function MemberMap({ previewData, fromProfile = false }: { previewData?: 
               <RotateCw size={18} />
             </button>
           )}
-          <button
-            type="button"
-            className="pulse-map-filters"
-            aria-label="Filtres"
-            aria-pressed={view === "list"}
-            onClick={() => setView((current) => (current === "map" ? "list" : "map"))}
-          >
-            <SlidersHorizontal size={18} />
-          </button>
         </div>
       </header>
       {previewData && (
