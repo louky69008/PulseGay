@@ -308,46 +308,48 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
         <div className="salon-lg-rim" />
       </div>
 
-      <ul ref={listRef} className="salon-image-nav-list">
+      <div className="salon-image-nav-track">
         <span className="salon-lg-selection" ref={pillRef} aria-hidden="true" />
-        {SALON_TILES.map((tile, index) => {
-          const selected = room === tile.id;
-          return (
-            <li
-              key={tile.id}
-              ref={(node) => {
-                itemRefs.current[index] = node;
-              }}
-            >
-              <button
-                type="button"
+        <ul ref={listRef} className="salon-image-nav-list">
+          {SALON_TILES.map((tile, index) => {
+            const selected = room === tile.id;
+            return (
+              <li
+                key={tile.id}
                 ref={(node) => {
-                  buttonRefs.current[index] = node;
+                  itemRefs.current[index] = node;
                 }}
-                className={`salon-image-tile${selected ? " is-active" : ""}`}
-                aria-pressed={selected}
-                aria-label={`${tile.label} — ${tile.sub}`}
-                style={{ ["--salon-accent" as string]: tile.accent }}
-                onClick={() => onChange(tile.id)}
               >
-                <span
-                  className="salon-image-tile-media"
-                  aria-hidden="true"
+                <button
+                  type="button"
                   ref={(node) => {
-                    mediaRefs.current[index] = node;
+                    buttonRefs.current[index] = node;
                   }}
+                  className={`salon-image-tile${selected ? " is-active" : ""}`}
+                  aria-pressed={selected}
+                  aria-label={`${tile.label} — ${tile.sub}`}
+                  style={{ ["--salon-accent" as string]: tile.accent }}
+                  onClick={() => onChange(tile.id)}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={tile.image} alt="" width={56} height={56} draggable={false} />
-                </span>
-                <span className="salon-image-tile-label">
-                  <strong>{shortLabel(tile.id)}</strong>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                  <span
+                    className="salon-image-tile-media"
+                    aria-hidden="true"
+                    ref={(node) => {
+                      mediaRefs.current[index] = node;
+                    }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={tile.image} alt="" width={56} height={56} draggable={false} />
+                  </span>
+                  <span className="salon-image-tile-label">
+                    <strong>{shortLabel(tile.id)}</strong>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </nav>
   );
 }
