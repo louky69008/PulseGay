@@ -163,6 +163,18 @@ export default async function Home() {
       </header>
 
       <section className="hero wrap" aria-labelledby="hero-title">
+        {/* LOCK: bande 3 couleurs gauche — ne pas retirer */}
+        <div className="hero-band hero-band--left" aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/accueil/neon-orbital-v3-bands.jpg"
+            alt=""
+            width={380}
+            height={420}
+          />
+        </div>
+        {/* LOCK: bande droite — ne pas retirer */}
+        <div className="hero-band hero-band--right" aria-hidden="true" />
         <div className="hero-copy">
           <p className="eyebrow">
             <span className="eyebrow-spark" aria-hidden="true">
@@ -173,6 +185,15 @@ export default async function Home() {
           <h1 id="hero-title">
             Pulse<span>Gay</span>
           </h1>
+          {/* LOCK: petite bande Afterline Eleven sous titre — ne pas retirer */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            className="hero-title-band"
+            src="/accueil/afterline-title-band.png"
+            alt=""
+            width={1280}
+            height={40}
+          />
           <p className="hero-lede">
             Salons thématiques, profils et After d’After — entre mecs, à ton
             rythme.
@@ -203,13 +224,16 @@ export default async function Home() {
         <div
           className="hero-art"
           role="img"
-          aria-label="Ambiance de sortie nocturne, lumière rose et violette"
+          aria-label="Encart téléphone PulseGay"
         >
-          <div className="hero-photo" />
-          <div className="photo-glow" />
-          <span className="art-stamp" aria-hidden="true">
-            PulseGay ♡
-          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            className="hero-phone-inset"
+            src="/accueil/neon-orbital-v3-phone.jpg"
+            alt=""
+            width={560}
+            height={640}
+          />
         </div>
       </section>
 
