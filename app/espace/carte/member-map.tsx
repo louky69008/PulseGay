@@ -87,7 +87,8 @@ function MapView({ members, own, city }: { members: Member[]; own: Position | nu
     for (const group of groups.values()) {
       const first = group[0];
       const marker = document.createElement("span");
-      marker.className = "pulse-map-avatar";
+      const online = group.some((member) => member.online);
+      marker.className = `pulse-map-avatar${online ? " is-online" : ""}`;
       marker.appendChild(avatar(first));
       if (group.length > 1) {
         const count = document.createElement("small");
