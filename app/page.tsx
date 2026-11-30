@@ -10,6 +10,8 @@ import {
   siteUrl,
 } from "../lib/seo";
 import { formatEuro, offersForTier, TIER_LABEL } from "../lib/pricing";
+import { FREE_DISCOVERY_QUOTA } from "../lib/subscriptions";
+import { SALON_TILES } from "./components/room-navigation";
 
 export const metadata: Metadata = {
   title: { absolute: `${SITE_NAME} — ${SITE_TAGLINE}` },
@@ -22,37 +24,20 @@ export const metadata: Metadata = {
   },
 };
 
-const formats = [
-  {
-    icon: "♫",
-    title: "Sorties & soirées",
-    text: "Un verre ou une piste de danse à découvrir ensemble.",
-  },
-  {
-    icon: "☀",
-    title: "Rencontres tranquilles",
-    text: "Un café ou un brunch sans pression.",
-  },
-  {
-    icon: "✿",
-    title: "Culture & découvertes",
-    text: "Expo, cinéma, balade : trouve ton monde.",
-  },
-  {
-    icon: "✦",
-    title: "Plans spontanés",
-    text: "Une idée pour ce soir ? Réunis ton groupe.",
-  },
-];
-
 export default async function Home() {
   const user = await getChatGPTUser();
   const designer =
     designerPreviewUnlocked(env) ||
     isSiteDesigner(user?.email, env.PULSEGAY_OWNER_EMAIL);
-  const discoveryPath = "/espace?onglet=decouvrir";
   const entry = user || designer ? "/espace" : "/connexion";
-  const discoveryEntry = user || designer ? discoveryPath : "/connexion";
+  const afterEntry = user || designer ? "/espace?onglet=after" : "/connexion";
+  const salonEntry = (id: string) =>
+    user || designer
+      ? id === "after"
+        ? "/espace?onglet=after"
+        : `/espace?onglet=profils&salon=${encodeURIComponent(id)}`
+      : "/connexion";
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
@@ -107,6 +92,7 @@ export default async function Home() {
       },
     ],
   };
+
   return (
     <main className="site-shell" id="accueil">
       <script
@@ -125,14 +111,9 @@ export default async function Home() {
           <a className="active" href="#accueil">
             Accueil
           </a>
-          <a href="/after-d-after">After d’After</a>
-          <a href="/salons">Salons</a>
-          <a href={discoveryEntry} target="_top">
-            Découvrir
-          </a>
-          <a href="#chills">After d’After</a>
-          <a href="#communaute">Communauté</a>
-          <a href="#premium">Premium</a>
+          <a href="#salons">Salons</a>
+          <a href="#after">After d’After</a>
+          <a href="#premium">Offres</a>
         </nav>
         <div className="header-actions">
           <a
@@ -140,17 +121,20 @@ export default async function Home() {
             href={entry}
             target="_top"
           >
-            {designer ? "Aperçu du site" : "Connexion"}
+            {designer ? "Aperçu" : "Connexion"}
           </a>
-          {!designer && <a
-            className="button button-gradient button-small"
-            href="/inscription"
-            target="_top"
-          >
-            S’inscrire
-          </a>}
+          {!designer && (
+            <a
+              className="button button-gradient button-small"
+              href="/inscription"
+              target="_top"
+            >
+              S’inscrire
+            </a>
+          )}
         </div>
       </header>
+
       <section className="hero wrap" aria-labelledby="hero-title">
         <div className="hero-copy">
           <p className="eyebrow">
@@ -160,31 +144,16 @@ export default async function Home() {
             Communauté gay et bi · 18+
           </p>
           <h1 id="hero-title">
-            After d’After
-            <br />
-            <span>entre mecs</span>
+            Pulse<span>Gay</span>
           </h1>
           <p className="hero-lede">
-            Propose un apéro, une soirée ou une sortie et retrouve d’autres
-            hommes gays et bis autour d’une envie commune.
+            Salons thématiques, profils et After d’After — entre mecs, à ton
+            rythme.
           </p>
-          <ul className="benefit-list">
-            {[
-              "Des After d’After en petit groupe, à ton rythme",
-              "Une communauté gay & bi bienveillante",
-              "Des sorties qui passent de l’écran à la vraie vie",
-              "L’adresse partagée après validation par l’hôte",
-            ].map((text, i) => (
-              <li key={text}>
-                <span className="benefit-icon">{["✦", "♥", "✧", "✓"][i]}</span>
-                {text}
-              </li>
-            ))}
-          </ul>
           <div className="hero-actions">
             <a
               className="button button-gradient button-large"
-              href="/inscription"
+              href={designer ? entry : "/inscription"}
               target="_top"
             >
               {designer ? "Ouvrir l’aperçu" : "Créer un compte"}{" "}
@@ -192,16 +161,16 @@ export default async function Home() {
             </a>
             <a
               className="button button-outline button-large"
-              href={discoveryEntry}
+              href={entry}
               target="_top"
             >
-              Se connecter
+              {designer ? "Espace" : "Se connecter"}
             </a>
           </div>
           <p className="hero-note">
             {designer
-              ? "Aperçu réservé au concepteur avec des exemples fictifs."
-              : "Réservé aux adultes de 18 ans et plus. Inscription gratuite."}
+              ? "Aperçu concepteur · données fictives."
+              : "18+ · inscription gratuite · paiement Stripe optionnel."}
           </p>
         </div>
         <div
@@ -216,124 +185,119 @@ export default async function Home() {
           </span>
         </div>
       </section>
-      <section className="intro-strip wrap" id="communaute">
-        <div>
-          <span className="strip-icon">✦</span>
-          <p>
-            <strong>Des idées de sorties</strong>
-            <small>Propose ou rejoins une soirée After d’After selon tes envies.</small>
-          </p>
-        </div>
-        <div>
-          <span className="strip-icon">◎</span>
-          <p>
-            <strong>Des groupes à taille humaine</strong>
-            <small>Échange avec l’hôte avant le rendez-vous.</small>
-          </p>
-        </div>
-        <div>
-          <span className="strip-icon">⌁</span>
-          <p>
-            <strong>Un cadre clair</strong>
-            <small>
-              L’hôte valide les demandes avant de partager l’adresse.
-            </small>
-          </p>
-        </div>
-      </section>
-      <section className="section wrap" id="decouvrir">
+
+      <section className="section wrap" id="salons">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">DÉCOUVRIR PULSEGAY</p>
+            <p className="eyebrow">SALONS</p>
             <h2>
-              Ton prochain bon moment <span>commence ici.</span>
+              Choisis ton <span>espace.</span>
             </h2>
           </div>
           <p>
-            Choisis un salon, publie une annonce After d’After ou retrouve des adultes qui ont la
-            même envie que toi.
+            Même bandeau que dans l’app : Pulse, Suceurs, Trans/Trav, After.
+            Chaque salon ouvre sa propre grille.
           </p>
         </div>
-        <div className="format-grid" id="chills">
-          {formats.map((f, i) => (
-            <article className="format-card" key={f.title}>
-              <div className={`format-icon format-icon-${i}`}>{f.icon}</div>
-              <h3>{f.title}</h3>
-              <p>{f.text}</p>
-              <a href={entry} target="_top">
-                Explorer After d’After <span aria-hidden="true">↗</span>
+        <div className="format-grid home-salon-grid">
+          {SALON_TILES.map((tile) => (
+            <article className="format-card home-salon-card" key={tile.id}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                className="home-salon-thumb"
+                src={tile.image}
+                alt=""
+                width={56}
+                height={56}
+              />
+              <h3>{tile.label}</h3>
+              <p>{tile.sub}</p>
+              <a href={salonEntry(tile.id)} target="_top">
+                Entrer <span aria-hidden="true">→</span>
               </a>
             </article>
           ))}
         </div>
       </section>
-      <section className="how-section">
-        <div className="wrap how-inner">
-          <div>
-            <p className="eyebrow">SIMPLE COMME BONJOUR</p>
-            <h2>
-              De « on sort ? »<br />à <span>on y va.</span>
-            </h2>
-            <p className="muted-copy">
-              Une expérience pensée pour passer du virtuel au réel, sans
-              précipitation.
-            </p>
-          </div>
-          <ol className="steps">
-            <li>
-              <span>01</span>
-              <div>
-                <h3>Crée ton profil</h3>
-                <p>Présente-toi en quelques mots et indique ta ville.</p>
-              </div>
-            </li>
-            <li>
-              <span>02</span>
-              <div>
-                <h3>Trouve ou propose un After d’After</h3>
-                <p>Choisis une sortie en groupe, ou lance ta propre idée.</p>
-              </div>
-            </li>
-            <li>
-              <span>03</span>
-              <div>
-                <h3>Discute et retrouve le groupe</h3>
-                <p>
-                  Échange avec l’hôte dès ta candidature. Tu reçois les détails
-                  du lieu une fois ta demande acceptée.
-                </p>
-              </div>
-            </li>
-          </ol>
-        </div>
-      </section>
-      <section className="section wrap pricing" id="premium">
+
+      <section className="section wrap" id="after">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">PREMIUM</p>
+            <p className="eyebrow">AFTER D’AFTER</p>
             <h2>
-              Choisis ton <span>rythme.</span>
+              De l’annonce <span>au groupe.</span>
             </h2>
           </div>
           <p>
-            Le Gratuit laisse découvrir et discuter sans plafond. Essentiel et
-            Libre ajoutent filtres, discrétion et médias riches — paiement via Stripe.
+            Propose ou rejoins une soirée en appart. L’hôte valide ; l’adresse
+            reste privée jusqu’à acceptation.
+          </p>
+        </div>
+        <ol className="steps home-after-steps">
+          <li>
+            <span>01</span>
+            <div>
+              <h3>Profil</h3>
+              <p>Pseudo, ville, intentions claires.</p>
+            </div>
+          </li>
+          <li>
+            <span>02</span>
+            <div>
+              <h3>Annonce ou demande</h3>
+              <p>Publie une soirée ou candidate chez un hôte.</p>
+            </div>
+          </li>
+          <li>
+            <span>03</span>
+            <div>
+              <h3>Validation</h3>
+              <p>Adresse visible seulement si tu es accepté.</p>
+            </div>
+          </li>
+        </ol>
+        <p className="hero-actions">
+          <a className="button button-gradient" href={afterEntry} target="_top">
+            Voir After d’After
+          </a>
+          <a className="button button-outline" href="/after-d-after">
+            En savoir plus
+          </a>
+        </p>
+      </section>
+
+      <section className="section wrap pricing" id="premium">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">OFFRES</p>
+            <h2>
+              Gratuit, Essentiel, <span>Libre.</span>
+            </h2>
+          </div>
+          <p>
+            Gratuit : découverte avec quota (~{FREE_DISCOVERY_QUOTA} profils /
+            24&nbsp;h) + chat. Essentiel et Libre débloquent filtres, discrétion
+            et médias — paiement unique Stripe.
           </p>
         </div>
         <div className="free-card">
           <div>
             <span className="free-tag">POUR COMMENCER</span>
             <h3>Gratuit</h3>
-            <p>Profils, messages, chills et After d’After : utilisable tout de suite.</p>
+            <p>Découverte limitée, messages et After : utilisable tout de suite.</p>
             <ul className="plan-features">
-              <li>Profils illimités à découvrir</li>
+              <li>
+                ~{FREE_DISCOVERY_QUOTA} profils par fenêtre de 24&nbsp;h, puis
+                reset (payant = illimité)
+              </li>
               <li>Messages texte illimités après match</li>
-              <li>Publicités partenaires clairement identifiées</li>
-              <li>Photos éphémères : 2 par jour (disparaissent 10 s après envoi)</li>
+              <li>1 salon thématique à la fois</li>
+              <li>Publicités partenaires identifiées</li>
+              <li>Photos éphémères : 2 / jour</li>
             </ul>
           </div>
           <a className="button button-outline" href={entry} target="_top">
-            {designer ? "Voir l’aperçu" : "Rejoindre PulseGay"}
+            {designer ? "Voir l’aperçu" : "Rejoindre"}
           </a>
         </div>
         <div className="price-grid">
@@ -341,25 +305,23 @@ export default async function Home() {
             [
               {
                 tier: "plus" as const,
-                description: "Sans pub, avec filtres et discrétion.",
+                description: "Sans pub, filtres et discrétion.",
                 features: [
-                  "Tout le Gratuit, sans publicité",
-                  "Filtres En ligne, Connexion récente et Âge",
-                  "Profils complets : tribus, corps, santé, voyages",
-                  "Mode Incognito et qui a vu mon profil",
-                  "Messages vocaux et albums privés",
-                  "Photos éphémères : 5 par jour",
-                  "Accusés de lecture",
+                  "Découverte illimitée, sans publicité",
+                  "Multi-salons",
+                  "Filtres En ligne, Récents, Âge",
+                  "Incognito et visiteurs du profil",
+                  "Vocaux, albums privés, profils complets",
+                  "Photos éphémères : 5 / jour",
                 ],
               },
               {
                 tier: "gold" as const,
-                description: "Tout Essentiel, avec le confort chat en plus.",
+                description: "Tout Essentiel + confort chat.",
                 features: [
                   "Photos éphémères illimitées",
-                  "Annulation d’un envoi sous 24 h",
-                  "Indicateur de frappe et traduction du chat",
-                  "Confort maximal pour les échanges",
+                  "Annulation d’envoi sous 24 h",
+                  "Indicateur de frappe et traduction",
                 ],
               },
             ] as const
@@ -391,56 +353,19 @@ export default async function Home() {
             </article>
           ))}
         </div>
-        <div className="boost-callout">
-          <div className="boost-icon">↗</div>
-          <div>
-            <h3>Boost</h3>
-            <p>
-              Achat ponctuel pour mettre ton profil en tête de la découverte —
-              prévu après l’ouverture des abonnements.
-            </p>
-          </div>
-        </div>
         <p className="payment-notice">
           Paiement unique via Stripe sur{" "}
           <a href="/abonnement">/abonnement</a> (pas de renouvellement
           automatique). Le Gratuit reste utilisable sans carte.
         </p>
       </section>
-      <section className="section wrap install" id="installer">
-        <div>
-          <p className="eyebrow">SUR TON TÉLÉPHONE</p>
-          <h2>
-            PulseGay, <span>toujours à portée de main.</span>
-          </h2>
-          <p>
-            Ajoute ce site à ton écran d’accueil pour le retrouver comme une
-            application.
-          </p>
-        </div>
-        <div className="install-cards">
-          <div>
-            <strong>Sur iPhone · Safari</strong>
-            <p>
-              Ouvre le menu Partager, puis choisis « Sur l’écran d’accueil » et
-              confirme.
-            </p>
-          </div>
-          <div>
-            <strong>Sur Android · Chrome</strong>
-            <p>
-              Ouvre le menu ⋮, puis choisis « Ajouter à l’écran d’accueil » ou «
-              Installer l’application ».
-            </p>
-          </div>
-        </div>
-      </section>
+
       <section className="section wrap faq">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">QUESTIONS FRÉQUENTES</p>
+            <p className="eyebrow">FAQ</p>
             <h2>
-              Tout ce qu’il faut <span>savoir.</span>
+              Questions <span>fréquentes.</span>
             </h2>
           </div>
         </div>
@@ -470,12 +395,13 @@ export default async function Home() {
             <summary>Peut-on payer un abonnement ?</summary>
             <p>
               Oui, sur /abonnement via Stripe (Essentiel / Libre). Le Gratuit
-              suffit pour découvrir et discuter ; les formules payantes ajoutent
-              filtres, discrétion et options avancées.
+              suffit pour démarrer (quota découverte + chat) ; le payant
+              débloque filtres, discrétion et options avancées.
             </p>
           </details>
         </div>
       </section>
+
       <footer className="footer">
         <div className="wrap footer-inner">
           <a className="brand" href="#accueil">
@@ -490,7 +416,6 @@ export default async function Home() {
             <a href="/salons">Salons</a>
             <a href="/a-propos">À propos</a>
             <a href="/abonnement">Offres</a>
-            <a href="/partenaires">Partenaires</a>
             <a href="/aide">Aide</a>
             <a href="/cgu">CGU</a>
             <a href="/confidentialite">Confidentialité</a>
