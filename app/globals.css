@@ -1656,18 +1656,23 @@ button {
   .hero-stage {
     height: 100vh;
     min-height: 100svh;
+    margin-left: calc(50% - 50vw);
   }
   .hero-band--left {
     width: 100vw;
+    left: 0;
   }
   .hero-band--right {
     width: 100vw;
+    right: 0;
   }
   .hero-phone-full {
-    width: 100vw;
+    width: 92vw;
     right: 0;
-    left: 0;
-    object-position: center bottom;
+    left: auto;
+    top: 12vh;
+    max-height: 70vh;
+    object-position: right center;
   }
   .site-header--on-stage {
     height: 72px;
