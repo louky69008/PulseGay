@@ -601,6 +601,15 @@
   border-color: #b0102a;
 }
 
+.discovery-theme-trans-trav .discovery-chat,
+.discovery-theme-trans-trav .discovery-chat.ready,
+.discovery-theme-trans-trav .discovery-profile-chat,
+.discovery-theme-trans-trav .discovery-profile-chat.ready {
+  background: #e90f6d;
+  color: #fff;
+  border-color: #e90f6d;
+}
+
 .discovery-theme-after .discovery-chat,
 .discovery-theme-after .discovery-chat.ready,
 .discovery-theme-after .discovery-profile-chat,
@@ -608,28 +617,6 @@
   background: #9d00e3;
   color: #fff;
   border-color: #9d00e3;
-}
-.discovery-theme-trans-trav .discovery-card-menu > div {
-  background: #fff;
-  border-color: #e8e8ea;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-  color: #222;
-}
-.discovery-theme-trans-trav .discovery-card-menu p {
-  color: #666;
-}
-.discovery-theme-trans-trav .discovery-profile {
-  color: #222;
-  background: #fff;
-}
-.discovery-theme-trans-trav .discovery-profile-info p {
-  color: #555;
-}
-.discovery-theme-trans-trav .discovery-profile-info dl > div {
-  border-bottom-color: #eee;
-}
-.discovery-theme-trans-trav .discovery-profile-close {
-  color: #ba0553;
 }
 .discovery-card-name em {
   font-style: normal;
