@@ -145,19 +145,20 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
   const syncSelectionPill = useCallback(() => {
     const list = listRef.current;
     const pill = pillRef.current;
-    if (!list || !pill) return;
+    const track = list?.parentElement;
+    if (!list || !pill || !track) return;
     const idx = SALON_TILES.findIndex((t) => t.id === room);
     const btn = buttonRefs.current[idx];
     if (!btn) {
       pill.style.opacity = "0";
       return;
     }
-    const listRect = list.getBoundingClientRect();
+    const trackRect = track.getBoundingClientRect();
     const btnRect = btn.getBoundingClientRect();
-    const left = btnRect.left - listRect.left;
+    const left = btnRect.left - trackRect.left;
     const width = btnRect.width;
     const height = btnRect.height;
-    const top = btnRect.top - listRect.top;
+    const top = btnRect.top - trackRect.top;
     pill.style.opacity = "1";
     pill.style.width = `${width}px`;
     pill.style.height = `${height}px`;
