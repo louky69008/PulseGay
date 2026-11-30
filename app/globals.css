@@ -1635,18 +1635,24 @@ button {
     padding: 8px 15px;
   }
   .hero-stage {
-    min-height: 62vh;
+    height: 100vh;
+    min-height: 100svh;
   }
   .hero-band--left {
-    width: 70vw;
+    width: 100vw;
   }
   .hero-band--right {
-    width: 55vw;
+    width: 100vw;
   }
   .hero-phone-full {
-    width: min(78vw, 360px);
-    right: 50%;
-    transform: translate(50%, -50%);
+    width: 100vw;
+    right: 0;
+    left: 0;
+    object-position: center bottom;
+  }
+  .site-header--on-stage {
+    height: 72px;
+    padding: 0 14px;
   }
   .hero {
     display: block;
