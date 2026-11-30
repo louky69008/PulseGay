@@ -146,67 +146,121 @@ button {
   min-width: 204px;
   min-height: 49px;
 }
-/* FULL VIEWPORT — bandeaux + téléphone, sans cadre */
+/* FULL VIEWPORT — 100vw/100vh, edge-to-edge, zero cadre */
+.site-shell:has(.hero-stage) {
+  overflow-x: clip;
+  background: #050308;
+}
 .hero-stage {
   position: relative;
+  left: 50%;
+  right: auto;
   width: 100vw;
-  margin-left: calc(50% - 50vw);
-  margin-right: calc(50% - 50vw);
-  min-height: min(92vh, 860px);
+  max-width: none;
+  margin-left: -50vw;
+  margin-right: 0;
+  height: 100vh;
+  min-height: 100vh;
+  max-height: none;
   background: #050308;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
   overflow: hidden;
   isolation: isolate;
 }
-/* LOCK Accueil — bande gauche 3 couleurs */
-.hero-band--left {
+.site-header--on-stage {
   position: absolute;
   top: 0;
   left: 0;
-  width: min(48vw, 620px);
+  right: 0;
+  z-index: 5;
+  width: 100%;
+  max-width: none;
+  height: 78px;
+  padding: 0 clamp(16px, 3vw, 40px);
+  margin: 0;
+  color: #f4eef8;
+  box-sizing: border-box;
+}
+.site-header--on-stage .desktop-nav a {
+  color: #d7cce6;
+}
+.site-header--on-stage .desktop-nav a.active,
+.site-header--on-stage .desktop-nav a:hover {
+  color: #fff;
+}
+.site-header--on-stage .desktop-nav .active {
+  border-bottom-color: #c084fc;
+}
+.site-header--on-stage .brand small {
+  color: #b9a8cc;
+}
+.site-header--on-stage .header-actions .button-outline {
+  border-color: #ffffff55;
+  color: #fff;
+  background: #ffffff10;
+}
+/* LOCK Accueil — bande gauche 3 couleurs (plein bord) */
+.hero-band--left {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 52vw;
+  max-width: none;
   height: 100%;
   z-index: 1;
   pointer-events: none;
+  border: 0;
+  border-radius: 0;
 }
 .hero-band--left img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: left top;
+  object-position: left center;
   display: block;
 }
-/* LOCK Accueil — bande droite */
+/* LOCK Accueil — bande droite plein bord */
 .hero-band--right {
   position: absolute;
-  top: 0;
-  right: 0;
-  width: min(46vw, 580px);
+  inset: 0 0 0 auto;
+  width: 55vw;
+  max-width: none;
   height: 100%;
   z-index: 1;
   pointer-events: none;
+  border: 0;
+  border-radius: 0;
   background:
-    radial-gradient(ellipse at 70% 55%, #e708ce55 0%, transparent 55%),
+    radial-gradient(ellipse at 72% 58%, #e708ce66 0%, transparent 58%),
     linear-gradient(
-      200deg,
+      205deg,
       #f6d38a 0%,
-      #ff4fd8 38%,
-      #7c3aed 72%,
+      #ff4fd8 36%,
+      #7c3aed 68%,
       #050308 100%
     );
-  opacity: 0.85;
-  clip-path: polygon(28% 0, 100% 0, 100% 100%, 0 100%);
+  opacity: 0.9;
+  clip-path: none;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 28%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 28%);
 }
 .hero-phone-full {
   position: absolute;
   z-index: 2;
-  right: 4vw;
-  top: 50%;
-  transform: translateY(-50%);
-  width: min(46vw, 560px);
-  height: auto;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 50vw;
+  max-width: none;
+  height: 100%;
+  margin: 0;
   display: block;
-  max-height: 92%;
   object-fit: contain;
+  object-position: right center;
   filter: drop-shadow(0 20px 50px #e708ce55) drop-shadow(0 10px 28px #000a);
+  border: 0;
+  border-radius: 0;
 }
 .hero {
   position: relative;
