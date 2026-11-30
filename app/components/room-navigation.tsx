@@ -76,20 +76,17 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
   const mediaRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const itemRefs = useRef<(HTMLLIElement | null)[]>([]);
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const roomRef = useRef(room);
   const reduceMotion = useRef(false);
   const compactRef = useRef(false);
   const updateFromPointRef = useRef<(x: number, y: number, active?: boolean) => void>(() => {});
   const leaveRef = useRef<() => void>(() => {});
-
-  roomRef.current = room;
 
   const syncSelectionPill = useCallback(() => {
     const list = listRef.current;
     const pill = pillRef.current;
     const track = list?.parentElement;
     if (!list || !pill || !track) return;
-    const idx = SALON_TILES.findIndex((t) => t.id === roomRef.current);
+    const idx = SALON_TILES.findIndex((t) => t.id === room);
     const btn = buttonRefs.current[idx];
     if (!btn) {
       pill.style.opacity = "0";
@@ -101,7 +98,7 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
     pill.style.width = `${btnRect.width}px`;
     pill.style.height = `${btnRect.height}px`;
     pill.style.transform = `translate3d(${btnRect.left - trackRect.left}px, ${btnRect.top - trackRect.top}px, 0)`;
-  }, []);
+  }, [room]);
 
   // Single rAF loop: eased light + dock scales via CSS vars (no React re-render)
   useEffect(() => {
