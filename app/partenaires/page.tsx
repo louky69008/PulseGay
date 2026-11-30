@@ -2,13 +2,7 @@ import Link from "next/link";
 import { SponsoredCard } from "../components/sponsored-card";
 import { HOUSE_AD } from "../../lib/advertisements";
 
-export const metadata = {
-  title: "Devenir partenaire",
-  description:
-    "Proposez votre bar, lieu, marque ou événement sur PulseGay : emplacements publicitaires identifiés, sans profilage ni régie tierce.",
-  alternates: { canonical: "/partenaires" },
-  robots: { index: true, follow: true },
-};
+export const metadata = { title: "Devenir partenaire · PulseGay", description: "Présentez votre entreprise ou votre événement dans des emplacements clairement identifiés sur PulseGay." };
 
 export default function Partenaires() {
   return <main className="privacy-sheet"><Link href="/">← Accueil PulseGay</Link>

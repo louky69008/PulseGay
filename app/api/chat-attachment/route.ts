@@ -3,11 +3,6 @@ import { getChatGPTUser } from "../../chatgpt-auth";
 import { EPHEMERAL_TTL_MS, type Database } from "../../../lib/pulse";
 import { subscriptionRights } from "../../../lib/subscriptions";
 import { mediaAccount, canAccessMessage } from "../../../lib/media-access";
-import {
-  assertUploadType,
-  CHAT_IMAGE_TYPES,
-  mediaResponseHeaders,
-} from "../../../lib/upload-media";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +28,7 @@ async function endpoint(request: Request) {
   if (!account) return Response.json({ error: "Profil adulte requis." }, { status: 403, headers: responseHeaders });
   if (request.method === "POST") {
     if (request.headers.get("origin") !== new URL(request.url).origin) return Response.json({ error: "Origine refusée." }, { status: 403, headers: responseHeaders });
+    // Upload attachment
     const formData = await request.formData().catch(() => null);
     if (!formData) {
       return Response.json({ error: "Format invalide." }, { status: 400, headers: responseHeaders });
@@ -55,16 +51,12 @@ async function endpoint(request: Request) {
 
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const checked = assertUploadType(bytes, CHAT_IMAGE_TYPES);
-    if (!checked.ok) {
-      return Response.json({ error: checked.error }, { status: 422, headers: responseHeaders });
-    }
+    const bytes = await file.arrayBuffer();
     const inserted = await env.DB.prepare(
       `INSERT INTO chat_attachments (id, message_id, match_message_id, sender_id, image, content_type, created_at, expires_at)
        SELECT ?1,?2,?3,?4,?5,?6,?7,?8 WHERE ?9 IS NULL OR
        (SELECT COUNT(*) FROM chat_attachments WHERE sender_id=?4 AND expires_at IS NOT NULL AND substr(created_at,1,10)=substr(?7,1,10))<?9`,
-    ).bind(id, messageId, matchMessageId, user.userId, bytes, checked.contentType, now,
+    ).bind(id, messageId, matchMessageId, user.userId, bytes, file.type || "image/webp", now,
       new Date(Date.parse(now) + EPHEMERAL_TTL_MS).toISOString(), limit).run();
     if (!inserted.meta.changes) return Response.json({ error: `Limite de photos éphémères du jour atteinte (${limit}/jour).` }, { status: 403, headers: responseHeaders });
 
@@ -88,10 +80,11 @@ async function endpoint(request: Request) {
     if (row.expires_at && Date.parse(String(row.expires_at)) < Date.now()) {
       return Response.json({ error: "Ce document a expiré." }, { status: 404, headers: responseHeaders });
     }
-    const sniffed = assertUploadType(new Uint8Array(row.image), CHAT_IMAGE_TYPES);
-    const contentType = sniffed.ok ? sniffed.contentType : "application/octet-stream";
     return new Response(row.image, {
-      headers: mediaResponseHeaders(contentType, sniffed.ok ? "inline" : "attachment"),
+      headers: {
+        "Content-Type": row.content_type,
+        ...responseHeaders,
+      },
     });
   }
 

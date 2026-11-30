@@ -63,3 +63,4 @@ export function normalizeEmail(email: string): string {
 export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
+path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/lib/auth.ts"

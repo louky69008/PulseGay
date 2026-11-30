@@ -125,13 +125,14 @@ test("profils aimés : indépendants du salon et retirables sans match pour chaq
   }
 });
 
-test("profils aimés : un like reste visible même hors grille principale", async (t) => {
+test("profils aimés : le quota de découverte ne cache pas un like existant", async (t) => {
   const f = fixture(t);
   for (let i = 0; i < 55; i++) f.add(`active-${i}`);
   f.sql.prepare("UPDATE members SET last_seen_at=? WHERE id<>'b'").run(new Date().toISOString());
   await f.call("a", { action: "like", id: "b", liked: true });
   const [, data] = await f.call("a", undefined, "?room=general");
-  assert.ok(data.members.length >= 50);
+  assert.equal(data.members.length, 50);
+  assert.equal(data.members.some(member => member.id === "b"), false);
   assert.deepEqual(data.likedMembers.map(member => member.id), ["b"]);
 });
 
@@ -233,12 +234,12 @@ test("salons : blocage réciproque et incognito respectés dans chaque catégori
   assert.deepEqual((await f.call("a",undefined,"?room=trans-trav"))[1].members,[]);
 });
 
-test("salons : découverte illimitée ; filtres présence toujours payants",async(t)=>{
+test("salons : sélection avant quota et droits Gratuit/Essentiel/Libre inchangés",async(t)=>{
   const f=fixture(t);
   for(let i=0;i<60;i++) {const id=`theme-${i}`;f.add(id);await f.join(id,"pompeurs");}
-  for(const tier of ["free","plus","gold"]) {
+  for(const [tier,total] of [["free",50],["plus",60],["gold",60]]) {
     f.tier("a",tier);const [,data]=await f.call("a",undefined,"?room=pompeurs");
-    assert.equal(data.members.length,60);
+    assert.equal(data.members.length,total);
     assert.ok(data.members.every(m=>m.id.startsWith("theme-")));
     assert.equal((await f.call("a",undefined,"?room=pompeurs&filter=online"))[0],tier==="free"?403:200);
   }

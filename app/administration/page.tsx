@@ -1,85 +1,91 @@
 import { env } from "cloudflare:workers";
-import Link from "next/link";
-import { opsDashboard } from "../../lib/moderation";
+import { notFound } from "next/navigation";
+import { getChatGPTUser } from "../chatgpt-auth";
+import { isModerator, reportQueue } from "../../lib/moderation";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
-  title: "Centre ops · PulseGay",
+  title: "Modération · PulseGay",
   robots: { index: false, follow: false },
 };
 
-export default async function AdministrationHome() {
-  if (!env.DB) {
+export default async function Administration() {
+  const user = await getChatGPTUser();
+  if (!isModerator(user?.email, env.PULSEGAY_MODERATOR_EMAIL)) notFound();
+  if (!env.DB)
     return (
-      <>
-        <h1>Centre opérationnel</h1>
-        <p className="ops-lead">Base indisponible.</p>
-      </>
+      <main className="privacy-sheet">
+        <h1>Modération</h1>
+        <p>Base indisponible.</p>
+      </main>
     );
-  }
-  const stats = await opsDashboard(env.DB);
+  const [queue, stats] = await Promise.all([
+    reportQueue(env.DB),
+    env.DB.prepare(
+      `SELECT
+      (SELECT COUNT(*) FROM members) AS members,
+      (SELECT COUNT(*) FROM chills WHERE cancelled_at IS NULL AND starts_at > ?) AS chills,
+      (SELECT COUNT(*) FROM reports WHERE resolved_at IS NULL) AS open
+    `,
+    )
+      .bind(new Date().toISOString())
+      .first<{ members: number; chills: number; open: number }>(),
+  ]);
   return (
-    <>
-      <h1>Centre opérationnel</h1>
-      <p className="ops-lead">
-        Pilotage quotidien : signalements, suspensions, support client et publicités
-        intégrées à la découverte.
+    <main className="privacy-sheet">
+      <a href="/espace">← Espace membre</a>
+      <h1>Modération</h1>
+      <p>
+        {stats?.members ?? 0} membres · {stats?.chills ?? 0} chills à venir ·{" "}
+        {stats?.open ?? 0} signalements à traiter
       </p>
-      <div className="ops-stats">
-        <div className="ops-stat">
-          <strong>{stats?.members ?? 0}</strong>
-          <span>Membres</span>
-        </div>
-        <div className="ops-stat">
-          <strong>{stats?.suspended ?? 0}</strong>
-          <span>Suspendus</span>
-        </div>
-        <div className="ops-stat">
-          <strong>{stats?.open_reports ?? 0}</strong>
-          <span>Signalements ouverts</span>
-        </div>
-        <div className="ops-stat">
-          <strong>{stats?.open_tickets ?? 0}</strong>
-          <span>Tickets support</span>
-        </div>
-        <div className="ops-stat">
-          <strong>{stats?.chills ?? 0}</strong>
-          <span>Annonces à venir</span>
-        </div>
-        <div className="ops-stat">
-          <strong>{stats?.after_listings ?? 0}</strong>
-          <span>After d’After</span>
-        </div>
-        <div className="ops-stat">
-          <strong>{stats?.room_trans ?? 0}</strong>
-          <span>Salon Trans/Trav</span>
-        </div>
-        <div className="ops-stat">
-          <strong>{stats?.room_pompeurs ?? 0}</strong>
-          <span>Salon Pompeurs</span>
-        </div>
-        <div className="ops-stat">
-          <strong>{stats?.active_ads ?? 0}</strong>
-          <span>Pubs actives</span>
-        </div>
-      </div>
-      <section className="ops-panel">
-        <h2>Accès rapides</h2>
-        <div className="ops-actions">
-          <Link className="button button-gradient" href="/administration/signalements">
-            Traiter les signalements
-          </Link>
-          <Link className="button button-outline" href="/administration/membres">
-            Gérer les membres
-          </Link>
-          <Link className="button button-outline" href="/administration/support">
-            Support client
-          </Link>
-          <Link className="button button-outline" href="/administration/publicites">
-            Campagnes pubs
-          </Link>
-        </div>
-      </section>
-    </>
+      <h2>Signalements</h2>
+      {!queue.results.length && <p>Aucun signalement.</p>}
+      {queue.results.map((report) => (
+        <article className="moderation-item" key={report.id}>
+          <h3>
+            {
+              { member: "Profil", chill: "Chill", message: "Message" }[
+                report.kind
+              ]
+            }{" "}
+            · {report.resolved_at ? "Traité" : "À traiter"}
+          </h3>
+          <p>{report.subject ?? "Contenu retiré"}</p>
+          <p>
+            <strong>Motif</strong> {report.reason}
+          </p>
+          {!report.resolved_at && (
+            <form
+              className="hero-actions"
+              action="/api/moderation"
+              method="post"
+            >
+              <input name="id" type="hidden" value={report.id} />
+              <button
+                className="button button-outline"
+                name="action"
+                value="resolve"
+                type="submit"
+              >
+                Classer
+              </button>
+              {report.subject && report.kind !== "member" && (
+                <button
+                  className="button button-gradient"
+                  name="action"
+                  value="remove"
+                  type="submit"
+                >
+                  {report.kind === "chill"
+                    ? "Annuler le chill"
+                    : "Supprimer le message"}
+                </button>
+              )}
+            </form>
+          )}
+        </article>
+      ))}
+    </main>
   );
 }

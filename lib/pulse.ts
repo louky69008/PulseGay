@@ -20,17 +20,8 @@ import { tasteScore } from "./recommandations.ts";
 import { isProfileRoom, isThemedRoom } from "./rooms.ts";
 import { discoveryAdvertisements, type AdsDatabase } from "./advertisements.ts";
 import { callGemini } from "./ai.ts";
-import {
-  subscriptionRights,
-  paidSubscriptionSql,
-  discoveryQuotaState,
-  FREE_DISCOVERY_QUOTA,
-  DISCOVERY_QUOTA_WINDOW_MS,
-  type SubscriptionRights,
-} from "./subscriptions.ts";
+import { subscriptionRights, paidSubscriptionSql, type SubscriptionRights } from "./subscriptions.ts";
 import { activityPresence, readDiscoveryOptions, filterDiscoveryMembers, DiscoveryFilterError, ONLINE_WINDOW_MS, RECENT_WINDOW_MS } from "./discovery-filters.ts";
-import { consumePulseActionLimit, PULSE_ACTION_LIMITS, type AuthDatabase } from "./auth-request.ts";
-import { haversineMeters } from "./geo.ts";
 
 /** Durée de validité des photos éphémères dans les discussions (auto-effacement ~10 s). */
 export const EPHEMERAL_TTL_MS = 10_000;
@@ -39,7 +30,7 @@ export const EPHEMERAL_TTL_MS = 10_000;
  * Nombre maximum de photos éphémères par jour, selon l’abonnement :
  *   - Gratuit (free)   : 2
  *   - Essentiel (plus) : 5
- *   - Libre (gold) et administrateur : illimité
+ *   - Sans Limite (gold) et administrateur : illimité
  */
 export function ephemeralLimit(tier: string, role: string): number | null {
   return subscriptionRights({ subscription_tier: tier, role }).ephemeralLimit;
@@ -160,40 +151,10 @@ function json(data: unknown, status = 200, headers = {}) {
 function isUrl(value: string) {
   try {
     const parsed = new URL(value);
-    return parsed.protocol === "https:";
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
   } catch {
     return false;
   }
-}
-
-function isAllowedGifUrl(value: string) {
-  try {
-    const parsed = new URL(value);
-    if (parsed.protocol !== "https:") return false;
-    const host = parsed.hostname.toLowerCase();
-    return (
-      host === "media.tenor.com" ||
-      host.endsWith(".tenor.com") ||
-      host === "media.giphy.com" ||
-      host.endsWith(".giphy.com") ||
-      host === "i.giphy.com"
-    );
-  } catch {
-    return false;
-  }
-}
-
-function positionMetadata(raw: unknown) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    fail(422, "La position partagée est invalide.");
-  }
-  const data = raw as Record<string, unknown>;
-  const lat = Number(data.lat ?? data.latitude);
-  const lng = Number(data.lng ?? data.longitude);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-    fail(422, "Les coordonnées de position sont invalides.");
-  }
-  return JSON.stringify({ lat: Math.round(lat * 1e5) / 1e5, lng: Math.round(lng * 1e5) / 1e5 });
 }
 
 function value(data: Body, key: string, label: string, max: number, min = 1) {
@@ -270,10 +231,6 @@ function memberView(row: Row) {
     ...(row.last_seen_at !== undefined
       ? {
           ...activityPresence(row.last_seen_at, Number(row.hide_online ?? 0) !== 0 || Number(row.incognito ?? 0) !== 0),
-          lastSeenAt:
-            Number(row.hide_online ?? 0) !== 0 || Number(row.incognito ?? 0) !== 0
-              ? null
-              : String(row.last_seen_at ?? ""),
         }
       : {}),
     ...(row.liked !== undefined ? { liked: Boolean(row.liked) } : {}),
@@ -344,7 +301,7 @@ export async function handlePulse(
 
   try {
     const account = await query(
-      "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.facebook_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.details,m.subscription_tier,m.subscription_until,m.incognito,m.hide_online,m.role,m.joined_at,m.consent_at,m.discovery_quota_started_at,m.discovery_quota_used,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
+      "SELECT m.id,m.pseudo,m.city,m.bio,m.birthdate,m.show_age,m.x_handle,m.snapchat_handle,m.instagram_handle,m.facebook_handle,m.identity,m.identity_consent_at,m.health_preference,m.health_consent_at,m.tags,m.details,m.subscription_tier,m.subscription_until,m.incognito,m.hide_online,m.role,m.joined_at,m.consent_at,EXISTS(SELECT 1 FROM portraits p WHERE p.member_id=m.id) AS has_photo FROM members m WHERE m.id = ?",
       viewerId,
     ).first();
     const rights = subscriptionRights(account);
@@ -358,20 +315,6 @@ export async function handlePulse(
     }
     const url = new URL(request.url);
     const data = request.method === "POST" ? await payload(request) : null;
-
-    if (data && typeof data.action === "string") {
-      const limits = PULSE_ACTION_LIMITS[data.action];
-      if (limits) {
-        const allowed = await consumePulseActionLimit(
-          db as unknown as AuthDatabase,
-          viewerId,
-          data.action,
-          limits[0],
-          limits[1],
-        );
-        if (!allowed) fail(429, "Trop d’actions d’affilée. Réessaie dans une minute.");
-      }
-    }
 
     if (data?.action === "profile") {
       const pseudo = value(data, "pseudo", "Le pseudo", 32, 2);
@@ -521,7 +464,7 @@ export async function handlePulse(
         id,
         now,
       ).run();
-      // Distance (mètres) entre la position approximative du viewer et du membre.
+      // Distance
       const viewerLoc = await query(
         "SELECT latitude, longitude FROM member_locations WHERE member_id = ?",
         viewerId,
@@ -530,17 +473,18 @@ export async function handlePulse(
         "SELECT latitude, longitude FROM member_locations WHERE member_id = ?",
         id,
       ).first<{ latitude: number; longitude: number }>();
-      const distance =
-        viewerLoc && targetLoc
-          ? Math.round(
-              haversineMeters(
-                viewerLoc.latitude / 1e6,
-                viewerLoc.longitude / 1e6,
-                targetLoc.latitude / 1e6,
-                targetLoc.longitude / 1e6,
-              ),
-            )
-          : null;
+      let distance: number | null = null;
+      if (viewerLoc && targetLoc) {
+        const lat1 = viewerLoc.latitude / 1e6;
+        const lon1 = viewerLoc.longitude / 1e6;
+        const lat2 = targetLoc.latitude / 1e6;
+        const lon2 = targetLoc.longitude / 1e6;
+        const R = 6371;
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+        distance = Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+      }
       const targetRights = subscriptionRights(target);
       if (!targetRights.incognito) target.incognito = 0;
       const targetDetails = parseProfileDetails(target.details);
@@ -764,7 +708,7 @@ export async function handlePulse(
     }
 
     if (!data && url.searchParams.has("export")) {
-      const [chills, applications, messages, matchMessages, blocks, likes, reports, portrait, location, rooms, emailRow] =
+      const [chills, applications, messages, matchMessages, blocks, likes, reports, portrait, location, rooms] =
         await Promise.all([
           list(
             `SELECT c.*, p.address FROM chills c LEFT JOIN meeting_places p ON p.chill_id=c.id WHERE c.owner_id=?`,
@@ -788,11 +732,10 @@ export async function handlePulse(
             viewerId,
           ).first(),
           list("SELECT room,consent_at FROM member_rooms WHERE member_id=? ORDER BY room", viewerId),
-          query("SELECT email FROM members WHERE id=?", viewerId).first<{ email: string | null }>(),
         ]);
       return json(
         {
-          profile: { ...account, email: emailRow?.email ?? null, has_photo: undefined },
+          profile: { ...account, has_photo: undefined },
           rooms,
           portrait: portrait
             ? {
@@ -836,34 +779,7 @@ export async function handlePulse(
         now,
         new Date(Date.now() - 5 * 60_000).toISOString(),
       ).run();
-      // Quota découverte gratuit (Pompeurs) : 1 lot par fenêtre 24 h, puis verrouillage.
-      let discoveryQuota = discoveryQuotaState(
-        rights,
-        account ? String(account.discovery_quota_started_at ?? "") || null : null,
-        Number(account?.discovery_quota_used ?? 0),
-        Date.parse(now),
-      );
-      if (rights.discoveryLimit != null && account) {
-        const startedRaw = account.discovery_quota_started_at
-          ? String(account.discovery_quota_started_at)
-          : "";
-        const startedMs = Date.parse(startedRaw);
-        const expired =
-          !Number.isFinite(startedMs) ||
-          Date.parse(now) - startedMs >= DISCOVERY_QUOTA_WINDOW_MS;
-        if (expired) {
-          await query(
-            "UPDATE members SET discovery_quota_started_at=?2, discovery_quota_used=0 WHERE id=?1",
-            viewerId,
-            now,
-          ).run();
-          account.discovery_quota_started_at = now;
-          account.discovery_quota_used = 0;
-          discoveryQuota = discoveryQuotaState(rights, now, 0, Date.parse(now));
-        }
-      }
-      const discoveryLocked = discoveryQuota.locked;
-      const discoveryLimit = discoveryLocked ? 0 : rights.discoveryLimit;
+      const discoveryLimit = rights.discoveryLimit;
       const [chills, applications, members, matches, notifications, likedMembers] = await Promise.all([
         list(
           `
@@ -898,23 +814,16 @@ export async function handlePulse(
           FROM members m
           WHERE m.id<>?1 AND m.consent_at IS NOT NULL AND m.consent_at<>''
             AND date(m.birthdate)<=date('now','-18 years') AND (m.incognito=0 OR NOT ${paidSubscriptionSql("m")}) AND ${noBlock("m.id")}
-            AND (?2='general' OR EXISTS (SELECT 1 FROM member_rooms r WHERE r.member_id=m.id AND r.room=?2 AND r.consent_at<>''))
-          ORDER BY ${rights.advancedFilters ? "" : `CASE WHEN m.city=?3 COLLATE NOCASE THEN 0 ELSE 1 END,
-            CASE WHEN m.hide_online=0 AND m.last_seen_at<=?4 AND m.last_seen_at>?5 THEN 0
+            AND (?3='general' OR EXISTS (SELECT 1 FROM member_rooms r WHERE r.member_id=m.id AND r.room=?3 AND r.consent_at<>''))
+          ORDER BY ${rights.advancedFilters ? "" : `CASE WHEN m.hide_online=0 AND m.last_seen_at<=?4 AND m.last_seen_at>?5 THEN 0
             WHEN m.hide_online=0 AND m.last_seen_at<=?4 AND m.last_seen_at>?6 THEN 1 ELSE 2 END,
             CASE WHEN m.hide_online=0 AND m.last_seen_at<=?4 THEN m.last_seen_at ELSE NULL END DESC,`}
-            m.pseudo COLLATE NOCASE,m.id${discoveryLimit ? ` LIMIT ${discoveryLimit}` : ""}
-          `,
+            CASE WHEN m.city=?2 COLLATE NOCASE THEN 0 ELSE 1 END, m.pseudo COLLATE NOCASE,m.id${discoveryLimit ? ` LIMIT ${discoveryLimit}` : ""}
+        `,
           viewerId,
+          String(account.city),
           room,
-          ...(!rights.advancedFilters
-            ? [
-                String(account.city),
-                now,
-                new Date(Date.parse(now) - ONLINE_WINDOW_MS).toISOString(),
-                new Date(Date.parse(now) - RECENT_WINDOW_MS).toISOString(),
-              ]
-            : []),
+          ...(!rights.advancedFilters ? [now, new Date(Date.parse(now) - ONLINE_WINDOW_MS).toISOString(), new Date(Date.parse(now) - RECENT_WINDOW_MS).toISOString()] : []),
         ),
         list(
           `SELECT m.id,m.pseudo,m.city,m.birthdate,m.show_age,m.last_seen_at,m.hide_online,m.incognito,m.tags,m.details,
@@ -969,76 +878,20 @@ export async function handlePulse(
         for (const r of back) likedBack.add(String(r.author));
       }
       const photosByMember = members.length ? await profilePhotosByMembers(db, members.map((m) => String(m.id))) : new Map<string, ProfilePhoto[]>();
-      const viewerLoc = await query(
-        "SELECT latitude, longitude FROM member_locations WHERE member_id=?",
-        viewerId,
-      ).first<{ latitude: number; longitude: number }>();
-      const locationByMember = new Map<string, { latitude: number; longitude: number }>();
-      if (viewerLoc && members.length) {
-        const ids = members.map((m) => String(m.id));
-        const placeholders = ids.map(() => "?").join(",");
-        const locs = await list(
-          `SELECT member_id, latitude, longitude FROM member_locations WHERE member_id IN (${placeholders})`,
-          ...ids,
-        );
-        for (const row of locs) {
-          locationByMember.set(String(row.member_id), {
-            latitude: Number(row.latitude),
-            longitude: Number(row.longitude),
-          });
-        }
-      }
-      const ratedMembers = discoveryLocked
-        ? []
-        : await Promise.all(
-            members.map(async (m) => {
-              const targetLoc = locationByMember.get(String(m.id));
-              const distance =
-                viewerLoc && targetLoc
-                  ? Math.round(
-                      haversineMeters(
-                        viewerLoc.latitude / 1e6,
-                        viewerLoc.longitude / 1e6,
-                        targetLoc.latitude / 1e6,
-                        targetLoc.longitude / 1e6,
-                      ),
-                    )
-                  : null;
-              return {
-                ...memberView({ ...m, incognito: subscriptionRights(m).incognito ? m.incognito : 0 }),
-                photos: photosByMember.get(String(m.id)) ?? [],
-                distance,
-                score: tasteScore(viewerDetails, parseProfileDetails(m.details), {
-                  mutualLike: Boolean(m.liked) && likedBack.has(String(m.id)),
-                  tier: String(account.subscription_tier ?? "free"),
-                  viewerTags,
-                  targetTags: Array.isArray(m.tags) ? (m.tags as string[]) : [],
-                }),
-              };
-            }),
-          );
-      // Le Gratuit conserve le classement d’activité automatique établi avant la limite de quota.
+      const ratedMembers = await Promise.all(
+        members.map(async (m) => ({
+          ...memberView({ ...m, incognito: subscriptionRights(m).incognito ? m.incognito : 0 }),
+          photos: photosByMember.get(String(m.id)) ?? [],
+          score: tasteScore(viewerDetails, parseProfileDetails(m.details), {
+            mutualLike: Boolean(m.liked) && likedBack.has(String(m.id)),
+            tier: String(account.subscription_tier ?? "free"),
+            viewerTags,
+            targetTags: Array.isArray(m.tags) ? (m.tags as string[]) : [],
+          }),
+        })),
+      );
+      // Le Gratuit conserve le classement d’activité automatique établi avant la limite de 50.
       if (rights.advancedFilters) ratedMembers.sort((a, b) => b.score - a.score);
-
-      // Consomme le lot gratuit dès la première livraison de la fenêtre.
-      if (
-        rights.discoveryLimit != null &&
-        account &&
-        !discoveryLocked &&
-        Number(account.discovery_quota_used ?? 0) < rights.discoveryLimit
-      ) {
-        await query(
-          "UPDATE members SET discovery_quota_used=?2 WHERE id=?1",
-          viewerId,
-          rights.discoveryLimit,
-        ).run();
-        discoveryQuota = {
-          locked: false,
-          limit: rights.discoveryLimit,
-          used: rights.discoveryLimit,
-          resetAt: discoveryQuota.resetAt,
-        };
-      }
       // --- Liens matchs : ordre par goût (match mutuel inclut le +30). ---
       const ratedMatches = matches
         .map((row) => ({
@@ -1096,7 +949,6 @@ export async function handlePulse(
           ...member, incognito: subscriptionRights(member).incognito ? member.incognito : 0,
         })),
         notifications,
-        discoveryQuota,
       });
     }
 
@@ -1104,10 +956,6 @@ export async function handlePulse(
       if (!isThemedRoom(data.room) || typeof data.visible !== "boolean") fail(422, "Choix de salon invalide.");
       if (data.visible) {
         if (data.consent !== true) fail(422, "Confirme que tu souhaites apparaître dans ce salon auprès des membres adultes.");
-        if (!rights.multiRooms) {
-          // Gratuit : un seul salon thématique — on quitte les autres.
-          await query("DELETE FROM member_rooms WHERE member_id=? AND room<>?", viewerId, data.room).run();
-        }
         await query("INSERT INTO member_rooms(member_id,room,consent_at) VALUES(?,?,?) ON CONFLICT(member_id,room) DO NOTHING", viewerId, data.room, now).run();
       } else {
         await query("DELETE FROM member_rooms WHERE member_id=? AND room=?", viewerId, data.room).run();
@@ -1157,45 +1005,6 @@ export async function handlePulse(
         ),
       ]);
       return json({ id });
-    }
-
-    if (data.action === "edit") {
-      const chillId = value(data, "id", "L’identifiant", 256);
-      const existing = await query(
-        "SELECT id,listing_kind FROM chills WHERE id=? AND owner_id=? AND cancelled_at IS NULL",
-        chillId,
-        viewerId,
-      ).first<{ id: string; listing_kind: string }>();
-      if (!existing) fail(404, "Cette annonce n’existe pas ou a été annulée.");
-      const listingKind = existing.listing_kind === "looking" ? "looking" : "host";
-      const title = value(data, "title", "Le titre", 90, 3);
-      const description = value(data, "description", "La description", 2000, 5);
-      const category = value(data, "category", "Le type", 24);
-      const city = value(data, "city", "La ville", 60);
-      const district = value(data, "district", "Le quartier", 70, 0);
-      const dateInput = value(data, "starts_at", "La date de l’annonce", 36);
-      const start = new Date(dateInput);
-      const capacity = listingKind === "looking" ? 150 : Number(data.capacity);
-      const address = value(data, "address", "Le lieu de rendez-vous", 240, 0);
-      if (listingKind === "looking" && address) fail(422, "Une recherche de soirée ne doit pas contenir d’adresse privée.");
-      if (!categories.includes(category)) fail(422, "Ce type d’annonce n’est pas reconnu.");
-      if (listingKind === "looking" && category !== "soiree") fail(422, "Une recherche de soirée appartient à After d’After.");
-      if (!Number.isFinite(+start) || start <= new Date(now)) fail(422, "La date doit être dans le futur.");
-      if (!Number.isInteger(capacity) || capacity < 1 || capacity > 150) fail(422, "Le nombre de places doit être entre 1 et 150.");
-      await db.batch([
-        query(
-          `UPDATE chills SET title=?,description=?,category=?,city=?,district=?,starts_at=?,capacity=?
-           WHERE id=? AND owner_id=? AND cancelled_at IS NULL`,
-          title, description, category, city, district, start.toISOString(), capacity, chillId, viewerId,
-        ),
-        query(
-          `INSERT INTO meeting_places (chill_id,address) VALUES (?,?)
-           ON CONFLICT(chill_id) DO UPDATE SET address=excluded.address`,
-          chillId,
-          address,
-        ),
-      ]);
-      return json({ ok: true, id: chillId });
     }
 
     if (data.action === "delete") {
@@ -1297,7 +1106,7 @@ export async function handlePulse(
         const kind = typeof data.kind === "string" ? data.kind : "text";
         if (!["text", "position", "gif", "photo", "voice"].includes(kind)) fail(422, "Ce type de message n’est pas reconnu.");
         let body = kind === "text" ? value(data, "body", "Le message", 2000) : "";
-        let metadata = kind === "position" ? positionMetadata(data.metadata) : null;
+        let metadata = kind === "position" ? JSON.stringify(data.metadata ?? {}) : null;
         if (kind === "gif") {
           const fromMeta =
             data.metadata && typeof data.metadata === "object" && typeof (data.metadata as Record<string, unknown>).url === "string"
@@ -1305,12 +1114,15 @@ export async function handlePulse(
               : "";
           const fromUrl = typeof data.url === "string" ? data.url.trim() : "";
           const fromBody = typeof data.body === "string" ? data.body.trim() : "";
-          const url = fromMeta || fromUrl || (isAllowedGifUrl(fromBody) ? fromBody : "");
-          if (!url || !isAllowedGifUrl(url)) fail(422, "L’URL du GIF est invalide.");
-          const metadataStyle = Boolean(fromMeta || fromUrl) || !isAllowedGifUrl(fromBody);
+          const url = fromMeta || fromUrl || (isUrl(fromBody) ? fromBody : "");
+          if (!url || !isUrl(url)) fail(422, "L’URL du GIF est invalide.");
+          const metadataStyle = Boolean(fromMeta || fromUrl) || !isUrl(fromBody);
           if (metadataStyle) {
             body = "";
-            metadata = JSON.stringify({ url });
+            metadata = JSON.stringify({
+              url,
+              ...(typeof data.metadata === "object" && data.metadata ? (data.metadata as Record<string, unknown>) : {}),
+            });
           } else {
             body = url;
             metadata = null;
@@ -1339,14 +1151,14 @@ export async function handlePulse(
           kind,
           metadata,
         ).run();
-        if (!result.meta.changes) fail(409, "Discussion fermée ou message refusé.");
+        if (!result.meta.changes) fail(409, "Discussion fermée ou limite d’un message atteinte. Libre permet de continuer.");
         return json({ ok: true, messageId });
       }
       case "send-match": {
         const kind = typeof data.kind === "string" ? data.kind : "text";
         if (!["text", "position", "gif", "photo", "voice"].includes(kind)) fail(422, "Ce type de message n’est pas reconnu.");
         let body = kind === "text" ? value(data, "body", "Le message", 2000) : "";
-        let metadata = kind === "position" ? positionMetadata(data.metadata) : null;
+        let metadata = kind === "position" ? JSON.stringify(data.metadata ?? {}) : null;
         if (kind === "gif") {
           const fromMeta =
             data.metadata && typeof data.metadata === "object" && typeof (data.metadata as Record<string, unknown>).url === "string"
@@ -1354,12 +1166,15 @@ export async function handlePulse(
               : "";
           const fromUrl = typeof data.url === "string" ? data.url.trim() : "";
           const fromBody = typeof data.body === "string" ? data.body.trim() : "";
-          const url = fromMeta || fromUrl || (isAllowedGifUrl(fromBody) ? fromBody : "");
-          if (!url || !isAllowedGifUrl(url)) fail(422, "L’URL du GIF est invalide.");
-          const metadataStyle = Boolean(fromMeta || fromUrl) || !isAllowedGifUrl(fromBody);
+          const url = fromMeta || fromUrl || (isUrl(fromBody) ? fromBody : "");
+          if (!url || !isUrl(url)) fail(422, "L’URL du GIF est invalide.");
+          const metadataStyle = Boolean(fromMeta || fromUrl) || !isUrl(fromBody);
           if (metadataStyle) {
             body = "";
-            metadata = JSON.stringify({ url });
+            metadata = JSON.stringify({
+              url,
+              ...(typeof data.metadata === "object" && data.metadata ? (data.metadata as Record<string, unknown>) : {}),
+            });
           } else {
             body = url;
             metadata = null;
@@ -1385,7 +1200,7 @@ export async function handlePulse(
           kind,
           metadata,
         ).run();
-        if (!result.meta.changes) fail(403, "Message refusé.");
+        if (!result.meta.changes) fail(403, "La limite d’un message est atteinte. Libre permet de continuer.");
         return json({ ok: true, messageId: matchMessageId });
       }
       case "typing": {
@@ -1393,7 +1208,7 @@ export async function handlePulse(
         const isTyping = Boolean(data.typing);
         await match(matchId);
         if (!rights.typing)
-          fail(403, "L’indicateur de frappe nécessite l’abonnement Libre.");
+          fail(403, "L’indicateur de frappe nécessite l’abonnement Sans Limite.");
         await query(
           "UPDATE members SET typing_at=?2 WHERE id=?1",
           viewerId,
@@ -1406,7 +1221,7 @@ export async function handlePulse(
         const messageId = value(data, "messageId", "Le message", 100, 1);
         await match(matchId);
         if (!rights.unsend)
-          fail(403, "L’annulation d’un envoi nécessite l’abonnement Libre.");
+          fail(403, "L’annulation d’un envoi nécessite l’abonnement Sans Limite.");
         const cutoff = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
         const result = await query(
           "DELETE FROM match_messages WHERE id=?1 AND sender_id=?2 AND created_at>=?3 AND recipient_id=?4",
@@ -1422,7 +1237,7 @@ export async function handlePulse(
         const matchId = value(data, "id", "La discussion", 100, 1);
         await match(matchId);
         if (!rights.translate)
-          fail(403, "La traduction nécessite l’abonnement Libre.");
+          fail(403, "La traduction nécessite l’abonnement Sans Limite.");
         const text = value(data, "text", "Le message", 2000, 1);
         const translation = await translateMessage(
           `Traduis le texte suivant en français, réponds uniquement avec la traduction, sans explication ni ponctuation d’en-tête :\n${text}`,
@@ -1447,20 +1262,34 @@ export async function handlePulse(
       case "block": {
         const target = await query("SELECT email FROM members WHERE id=? AND id<>?", id, viewerId).first<{ email: string | null }>();
         if (!target) fail(404, "Ce membre n’est plus disponible.");
-        const { recordEmailBlock } = await import("./email-blocks.ts");
-        await recordEmailBlock(db, viewerId, id, target.email);
-        // Libère les places : candidatures / acceptations croisées annulées.
-        await query(
-          `UPDATE applications SET status='rejected', decided_at=?3
-           WHERE status IN ('pending','accepted')
-             AND (
-               (applicant_id=?2 AND chill_id IN (SELECT id FROM chills WHERE owner_id=?1))
-               OR (applicant_id=?1 AND chill_id IN (SELECT id FROM chills WHERE owner_id=?2))
-             )`,
+        const email = String(target.email ?? "").trim().toLowerCase();
+        const result = await query(
+          `
+          INSERT INTO blocks (author_id,target_id) VALUES (?1,?2)
+          ON CONFLICT(author_id,target_id) DO NOTHING
+        `,
           viewerId,
           id,
-          now,
         ).run();
+        if (!result.meta.changes && !email) {
+          const already = await query(
+            "SELECT 1 FROM blocks WHERE author_id=? AND target_id=?",
+            viewerId,
+            id,
+          ).first();
+          if (!already) fail(409, "Ce membre n’est plus disponible ou est déjà bloqué.");
+        }
+        if (email) {
+          await query(
+            `INSERT INTO blocks (author_id,target_id)
+             SELECT ?1,m.id FROM members m
+             WHERE lower(m.email)=?2 AND m.id<>?1 AND m.id<>?3
+             ON CONFLICT(author_id,target_id) DO NOTHING`,
+            viewerId,
+            email,
+            id,
+          ).run();
+        }
         break;
       }
       case "report": {

@@ -10,14 +10,7 @@ type Position = {
   longitude: number;
   updatedAt: string;
 };
-type Member = Position & {
-  id: string;
-  pseudo: string;
-  city: string;
-  photo: string | null;
-  photoOffset?: string;
-  online?: boolean;
-};
+type Member = Position & { id: string; pseudo: string; city: string; photo: string | null; photoOffset?: string };
 export type MapData = { own: Position | null; members: Member[] };
 type Sharing = Position["mode"] | "hidden";
 const precision = { approximate: "Position approximative", exact: "Position exacte" };
@@ -87,8 +80,7 @@ function MapView({ members, own, city }: { members: Member[]; own: Position | nu
     for (const group of groups.values()) {
       const first = group[0];
       const marker = document.createElement("span");
-      const online = group.some((member) => member.online);
-      marker.className = `pulse-map-avatar${online ? " is-online" : ""}`;
+      marker.className = "pulse-map-avatar";
       marker.appendChild(avatar(first));
       if (group.length > 1) {
         const count = document.createElement("small");
@@ -112,8 +104,8 @@ function MapView({ members, own, city }: { members: Member[]; own: Position | nu
         icon: leaflet.divIcon({
           html: marker,
           className: "pulse-map-marker",
-          iconSize: [46, 46],
-          iconAnchor: [23, 23],
+          iconSize: [40, 40],
+          iconAnchor: [20, 20],
         }),
         title: label,
         alt: label,
@@ -122,12 +114,8 @@ function MapView({ members, own, city }: { members: Member[]; own: Position | nu
     }
     if (own) {
       leaflet.circleMarker([own.latitude, own.longitude], {
-        radius: 9,
-        color: "#fff",
-        weight: 2,
-        fillColor: "#3b82f6",
-        fillOpacity: 1,
-      }).bindPopup("Ta position").addTo(markers);
+        radius: 8, color: "#fff", weight: 2, fillColor: "#d31bfc", fillOpacity: 1,
+      }).bindPopup("Ta position partagée").addTo(markers);
     }
     if ((lastCity.current !== city && members.length) || (lastCity.current === null && own)) {
       const points: LatLngTuple[] = members.map(({ latitude, longitude }) => [latitude, longitude]);
@@ -257,64 +245,39 @@ export function MemberMap({ previewData, fromProfile = false }: { previewData?: 
 
   return (
     <main className="pulse-map-page">
-      <header className="pulse-map-topbar">
-        <a
-          className="pulse-map-back"
-          href={fromProfile ? "/espace?onglet=profil" : "/espace?onglet=profils"}
-          aria-label={fromProfile ? "Retour profil" : "Retour découverte"}
-        >
-          <ArrowLeft size={18} />
-        </a>
-        <h1>Carte</h1>
-        <div className="pulse-map-topbar-actions">
-          {!previewData && (
-            <button
-              type="button"
-              aria-label="Actualiser les positions"
-              onClick={() => void refresh()}
-            >
-              <RotateCw size={18} />
-            </button>
-          )}
-        </div>
+      <a className="pulse-map-back" href={fromProfile ? "/espace?onglet=profil" : "/espace?onglet=decouvrir"}>
+        <ArrowLeft size={17} /> {fromProfile ? "Mon profil" : "Découvrir"}
+      </a>
+      <header className="pulse-map-heading">
+        <h1>À proximité</h1>
+        {!previewData && <button type="button" aria-label="Actualiser les positions" onClick={() => void refresh()}>
+          <RotateCw size={19} />
+        </button>}
       </header>
-      {previewData && (
-        <p className="pulse-map-feedback">Aperçu concepteur · Positions fictives</p>
-      )}
-      <form
-        className="pulse-map-search"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setCity(normalizeCity(query));
-        }}
-      >
+      {previewData && <p className="pulse-map-feedback">Aperçu concepteur · Positions fictives</p>}
+      <form className="pulse-map-search" onSubmit={(event) => {
+        event.preventDefault();
+        setCity(normalizeCity(query));
+      }}>
         <Search size={18} aria-hidden="true" />
-        <input
-          type="search"
-          aria-label="Rechercher une ville parmi les profils"
-          placeholder="Rechercher une ville"
-          value={query}
+        <input type="search" aria-label="Rechercher une ville parmi les profils"
+          placeholder="Rechercher une ville" value={query}
           onChange={(event) => {
             setQuery(event.target.value);
             if (!event.target.value) setCity("");
-          }}
-        />
-        <button
-          type="button"
-          className="pulse-map-search-filter"
-          aria-label="Filtres / liste"
-          aria-pressed={view === "list"}
-          onClick={() => setView((current) => (current === "map" ? "list" : "map"))}
-        >
-          <SlidersHorizontal size={18} />
-        </button>
+          }} />
+        <button type="submit">Rechercher</button>
       </form>
+      <div className="pulse-map-switch" aria-label="Affichage des membres">
+        <button type="button" aria-pressed={view === "map"} onClick={() => setView("map")}>Carte</button>
+        <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>Liste</button>
+      </div>
       {view === "map" && data && <MapView members={members} own={data.own} city={city} />}
       {view === "list" && members.length > 0 && (
         <ul className="pulse-map-list">
           {members.map((member) => (
             <li key={member.id}>
-              <span className={`pulse-map-avatar${member.online ? " is-online" : ""}`}>
+              <span className="pulse-map-avatar">
                 {member.photoOffset ? (
                   <span className="pulse-map-example-photo"
                     style={{ backgroundImage: `url("${member.photo}")`, backgroundPosition: member.photoOffset }} />
@@ -333,10 +296,15 @@ export function MemberMap({ previewData, fromProfile = false }: { previewData?: 
           {city ? "Aucune position partagée pour cette ville." : "Aucun autre membre n’a partagé sa position."}
         </p>
       )}
+      {view === "map" && members.length > 0 && (
+        <button type="button" className="pulse-map-count" onClick={() => setView("list")}>
+          Voir la liste des membres ({members.length})
+        </button>
+      )}
       <section className="pulse-map-sharing">
         <button type="button" className="pulse-map-settings" aria-expanded={settings}
           onClick={() => setSettings((open) => !open)}>
-          <MapPin size={18} /> Ma position
+          <SlidersHorizontal size={18} /> Ma position
           <span>{!data ? "…" : data.own ? precision[data.own.mode] : "Masquée"}</span>
         </button>
         {settings && (

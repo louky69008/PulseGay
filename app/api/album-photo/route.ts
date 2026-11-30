@@ -2,12 +2,6 @@ import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { canAccessAlbum } from "../../../lib/media-access";
 import type { Database } from "../../../lib/pulse";
-import {
-  ALBUM_IMAGE_TYPES,
-  assertUploadType,
-  mediaResponseHeaders,
-} from "../../../lib/upload-media";
-
 const responseHeaders = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 
 export const dynamic = "force-dynamic";
@@ -31,10 +25,11 @@ async function endpoint(request: Request) {
   if (!row || !await canAccessAlbum(env.DB as unknown as Database, user.userId, row.owner_id, row.granted_to)) {
     return Response.json({ error: "Photo introuvable." }, { status: 404, headers: responseHeaders });
   }
-  const sniffed = assertUploadType(new Uint8Array(row.image), ALBUM_IMAGE_TYPES);
-  const contentType = sniffed.ok ? sniffed.contentType : "application/octet-stream";
   return new Response(row.image, {
-    headers: mediaResponseHeaders(contentType, sniffed.ok ? "inline" : "attachment"),
+    headers: {
+      "Content-Type": row.content_type,
+      ...responseHeaders,
+    },
   });
 }
 

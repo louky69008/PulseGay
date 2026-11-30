@@ -1,7 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { readSessionUserId } from "../lib/session";
-import { requireVerifiedEmail } from "../lib/launch";
 
 export type ChatGPTUser = {
   userId: string;
@@ -21,16 +20,50 @@ const SIGN_IN_PATH = "/signin-with-chatgpt";
 const SIGN_OUT_PATH = "/signout-with-chatgpt";
 const CALLBACK_PATH = "/callback";
 
-async function sessionUser(): Promise<ChatGPTUser | null> {
+export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
+  const requestHeaders = await headers();
+  const userId = requestHeaders.get(USER_ID_HEADER);
+  const email = requestHeaders.get(USER_EMAIL_HEADER);
+  if (userId && email) {
+    const encodedFullName = requestHeaders.get(USER_FULL_NAME_HEADER);
+    const fullName =
+      encodedFullName &&
+      requestHeaders.get(USER_FULL_NAME_ENCODING_HEADER) === PERCENT_ENCODED_UTF8
+        ? safeDecodeURIComponent(encodedFullName)
+        : null;
+
+    // Fetch role from DB
+    let role = "member";
+    try {
+      const { env } = await import("cloudflare:workers");
+      if (env?.DB) {
+        const member = await env.DB.prepare("SELECT role FROM members WHERE id = ?")
+          .bind(userId)
+          .first<{ role: string }>();
+        if (member?.role) role = member.role;
+      }
+    } catch {
+      // Not in worker context
+    }
+
+    return {
+      userId,
+      displayName: fullName ?? email,
+      email,
+      fullName,
+      role,
+    };
+  }
+
+  // Session par e-mail/mot de passe (authentification autonome).
   try {
-    const requestHeaders = await headers();
     const { env } = await import("cloudflare:workers");
     if (!env?.DB) return null;
     const cookieHeader = requestHeaders.get("cookie") ?? "";
     const sessionUserId = await readSessionUserId(
       new Request("http://local", { headers: { cookie: cookieHeader } }),
       env.DB,
-      requireVerifiedEmail(env),
+      env.PULSEGAY_REQUIRE_VERIFIED_EMAIL === "true",
     );
     if (!sessionUserId) return null;
     const member = await env.DB.prepare(
@@ -49,56 +82,6 @@ async function sessionUser(): Promise<ChatGPTUser | null> {
   } catch {
     return null;
   }
-}
-
-async function oaiUser(): Promise<ChatGPTUser | null> {
-  try {
-    const { env } = await import("cloudflare:workers");
-    // Les headers OAI ne sont fiables que derrière l’edge Sites qui les injecte.
-    if (env?.PULSEGAY_TRUST_OAI_HEADERS !== "true") return null;
-  } catch {
-    return null;
-  }
-
-  const requestHeaders = await headers();
-  const userId = requestHeaders.get(USER_ID_HEADER);
-  const email = requestHeaders.get(USER_EMAIL_HEADER);
-  if (!userId || !email) return null;
-
-  const encodedFullName = requestHeaders.get(USER_FULL_NAME_HEADER);
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get(USER_FULL_NAME_ENCODING_HEADER) === PERCENT_ENCODED_UTF8
-      ? safeDecodeURIComponent(encodedFullName)
-      : null;
-
-  let role = "member";
-  try {
-    const { env } = await import("cloudflare:workers");
-    if (env?.DB) {
-      const member = await env.DB.prepare("SELECT role FROM members WHERE id = ?")
-        .bind(userId)
-        .first<{ role: string }>();
-      if (member?.role) role = member.role;
-    }
-  } catch {
-    // Hors contexte Worker
-  }
-
-  return {
-    userId,
-    displayName: fullName ?? email,
-    email,
-    fullName,
-    role,
-  };
-}
-
-export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
-  // Session cookie d’abord — non spoofable depuis le navigateur si Secure/HttpOnly.
-  const fromSession = await sessionUser();
-  if (fromSession) return fromSession;
-  return oaiUser();
 }
 
 export async function requireChatGPTUser(

@@ -38,43 +38,288 @@ import { subscriptionRights, type SubscriptionRights } from "../lib/subscription
 import { HOUSE_AD, type Advertisement } from "../lib/advertisements";
 import { AFTER_LISTING_KINDS, type ProfileRoom, type ThemedRoom } from "../lib/rooms";
 import { RoomNavigation } from "./components/room-navigation";
-import { LocationShare, type SharedCoords } from "./components/location-share";
-import { previewMembersForRoom } from "./espace/preview-data";
-import type {
-  Account,
-  Application,
-  Chill,
-  ClosedMatchMessage,
-  Data,
-  Match,
-  Member,
-  Message,
-  Notice,
-  ProfileDraft,
-  ProfileView,
-  Tab,
-  ApiResponse,
-} from "./pulse-types";
-export type { Data } from "./pulse-types";
-import {
-  CheckGrid,
-  MemberAvatar,
-  PROFILE_TAGS,
-  ageAllowed,
-  categories,
-  categoryLabel,
-  empty,
-  formatDate,
-  gifUrl,
-  predefinedPhrases,
-  tabs,
-} from "./pulse-ui";
-import { Onboarding } from "./pulse-onboarding";
-import { CreateForm } from "./pulse-create-form";
 import "./matches.css";
 
+type Account = {
+  id: string;
+  pseudo: string;
+  bio: string | null;
+  city: string | null;
+  age: number;
+  showAge?: boolean;
+  xHandle?: string;
+  snapchatHandle?: string;
+  instagramHandle?: string;
+  facebookHandle?: string;
+  identity?: string;
+  identityConsent?: boolean;
+  healthPreference?: string;
+  healthConsent?: boolean;
+  photo?: string | null;
+  tags?: string[];
+  distance?: number | null;
+  details?: ProfileDetails;
+  subscriptionTier?: SubscriptionTier;
+  rights?: SubscriptionRights;
+  rooms?: ThemedRoom[];
+  subscriptionUntil?: string | null;
+  incognito?: boolean;
+  role?: string;
+  phrases?: string[];
+  photos?: DiscoveryMember["photos"];
+};
+type Chill = {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  listing_kind?: "host" | "looking";
+  city: string;
+  district: string | null;
+  starts_at: string;
+  capacity: number;
+  taken: number;
+  owner_id: string;
+  organizer: string;
+  application_id?: string | null;
+  status?: string | null;
+  cancelled_at?: string | null;
+  address?: string | null;
+};
+type Application = {
+  id: string;
+  chill_id: string;
+  title: string;
+  applicant_id: string;
+  pseudo: string;
+  note: string | null;
+  status: string;
+};
+type Member = DiscoveryMember & { distance?: number | null };
+type Match = {
+  id: string;
+  pseudo: string;
+  photo: string | null;
+  photoOffset?: string;
+  city: string | null;
+  age: number | null;
+  online: boolean;
+  last_message: string | null;
+  last_message_at: string | null;
+};
+type Notice = {
+  id?: string;
+  chill_id?: string;
+  title?: string;
+  status?: string;
+  cancelled_at?: string | null;
+  decided_at?: string | null;
+};
+type ProfileView = {
+  id: string;
+  pseudo: string;
+  city: string | null;
+  photo: string | null;
+  viewed_at: string;
+};
+export type Data = {
+  account: Account | null;
+  chills: Chill[];
+  applications: Application[];
+  members: Member[];
+  likedMembers?: Member[];
+  matches: Match[];
+  notifications: Notice[];
+  advertisements?: Advertisement[];
+};
+type Message = {
+  id: string;
+  sender_id: string;
+  body: string;
+  kind?: string;
+  metadata?: string | null;
+  attachments?: Array<{ id: string; url: string; content_type: string }>;
+  read_at?: string | null;
+  created_at: string;
+};
+type ApiResponse = Partial<Data> & { error?: string; messages?: Message[]; typingPeer?: boolean; translation?: string | null; rights?: SubscriptionRights & { canSendText: boolean } };
+type ClosedMatchMessage = { id: string; pseudo: string; created_at: string };
+type ProfileDraft = {
+  pseudo: string;
+  bio: string;
+  city: string;
+  birthdate: string;
+  consent: boolean;
+  showAge: boolean;
+  xHandle: string;
+  snapchatHandle: string;
+  instagramHandle: string;
+  facebookHandle: string;
+  identity: string;
+  identityConsent: boolean;
+  healthPreference: string;
+  healthConsent: boolean;
+  tags: string[];
+  details: ProfileDetails;
+};
+type Tab =
+  | "discover"
+  | "create"
+  | "requests"
+  | "messages"
+  | "members"
+  | "profile"
+  | "likes"
+  | "notifications";
+const tabs: [Tab, string][] = [
+  ["discover", "After d’After"],
+  ["requests", "Mes annonces"],
+  ["messages", "Messages"],
+  ["members", "Profils & salons"],
+  ["likes", "Likes"],
+  ["profile", "Profil"],
+  ["notifications", "Notifications"],
+];
+const mobileTabs = [
+  ["discover", "After d’After", Home],
+  ["members", "Profils & salons", Search],
+  ["likes", "Likes", Heart],
+  ["messages", "Messages", MessageSquare],
+  ["profile", "Profil", UserRound],
+] as const;
+const empty: Data = {
+  account: null,
+  chills: [],
+  applications: [],
+  members: [],
+  notifications: [],
+  matches: [],
+};
+const categories = [
+  { value: "sortie", label: "Sortie" },
+  { value: "soiree", label: "Soirée en appartement" },
+  { value: "rassemblement", label: "Rassemblement" },
+];
+const predefinedPhrases = [
+  "Salut !",
+  "On se retrouve où ?",
+  "Tu es libre ce soir ?",
+  "Merci !",
+  "À bientôt !",
+] as const;
+const PROFILE_TAGS = [
+  "sportif",
+  "culturel",
+  "fêtard",
+  "gastronome",
+  "voyageur",
+  "cinéphile",
+  "musicien",
+  "lecteur",
+  "aventurier",
+  "calme",
+  "sociable",
+  "créatif",
+  "romantique",
+  "geek",
+  "nature",
+] as const;
+const categoryLabel = (value: string) =>
+  categories.find((c) => c.value === value)?.label ?? value;
+function formatDate(value: string, timeZone: string = "Europe/Paris") {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  // Manual formatting to avoid SSR/client hydration mismatches
+  const parts = new Intl.DateTimeFormat("fr-FR", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone,
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("day")} ${get("month")} ${get("year")} à ${get("hour")}:${get("minute")}`;
+}
+function gifUrl(metadata?: string | null) {
+  try {
+    const value = JSON.parse(metadata || "{}") as { url?: unknown };
+    return typeof value.url === "string" ? value.url : "";
+  } catch {
+    return "";
+  }
+}
+function CheckGrid({
+  options,
+  values,
+  onChange,
+  max,
+}: {
+  options: readonly string[];
+  values: string[];
+  onChange: (next: string[]) => void;
+  max?: number;
+}) {
+  return (
+    <div className="chip-grid">
+      {options.map((option) => {
+        const checked = values.includes(option);
+        const full = max !== undefined && values.length >= max && !checked;
+        return (
+          <label className={`chip${checked ? " on" : ""}`} key={option}>
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={full}
+              onChange={() =>
+                onChange(
+                  checked
+                    ? values.filter((value) => value !== option)
+                    : [...values, option],
+                )
+              }
+            />
+            <span>{option}</span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+function MemberAvatar({ person }: { person: { pseudo: string; photo?: string | null; photoOffset?: string; online?: boolean } }) {
+  return (
+    <span
+      className="match-avatar"
+      aria-hidden="true"
+      style={person.photoOffset && person.photo ? {
+        backgroundImage: `url("${person.photo}")`,
+        backgroundSize: "200% 300%",
+        backgroundPosition: person.photoOffset,
+      } : undefined}
+    >
+      {person.photo && !person.photoOffset ? (
+        // eslint-disable-next-line @next/next/no-img-element -- User portrait is served from the same origin.
+        <img src={person.photo} alt="" />
+      ) : person.photoOffset ? null : person.pseudo.slice(0, 2).toLocaleUpperCase("fr")}
+      {person.online && <span className="match-online" />}
+    </span>
+  );
+}
+function ageAllowed(birthdate: string) {
+  const d = new Date(`${birthdate}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return false;
+  const now = new Date();
+  let age = now.getFullYear() - d.getFullYear();
+  if (
+    now.getMonth() < d.getMonth() ||
+    (now.getMonth() === d.getMonth() && now.getDate() < d.getDate())
+  )
+    age--;
+  return age >= 18;
+}
+
 export default function PulseApp({
-  initialTab = "members",
+  initialTab = "discover",
   initialRoom = "general",
   previewFixture,
   accountEmail,
@@ -89,16 +334,7 @@ export default function PulseApp({
   const [data, setData] = useState<Data>(previewFixture ?? empty);
   const loadVersion = useRef(0);
   const [dataUpdatedAt, setDataUpdatedAt] = useState(0);
-  const [tab, setTab] = useState<Tab>(initialTab ?? "members");
-  useEffect(() => {
-    if (initialTab) setTab(initialTab);
-  }, [initialTab]);
-  useEffect(() => {
-    if (initialRoom) {
-      activeRoom.current = initialRoom;
-      setRoom(initialRoom);
-    }
-  }, [initialRoom]);
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [loading, setLoading] = useState(!preview);
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState("");
@@ -133,7 +369,6 @@ export default function PulseApp({
   const [typingPeer, setTypingPeer] = useState(false);
   const [translations, setTranslations] = useState<Record<string, string>>({});
   const [showGifPicker, setShowGifPicker] = useState(false);
-  const [showLocationShare, setShowLocationShare] = useState(false);
   const [gifQuery, setGifQuery] = useState("");
   const [gifResults, setGifResults] = useState<{ id: string; description: string; url: string; preview: string }[]>([]);
   const [gifLoading, setGifLoading] = useState(false);
@@ -175,13 +410,8 @@ export default function PulseApp({
     if (preview) {
       setData((current) => ({
         ...current,
-        ...(previewFixture ?? {}),
-        members: previewMembersForRoom(room),
-        likedMembers:
-          current.likedMembers ??
-          previewMembersForRoom("general").filter((member) => member.liked),
-        chills: previewFixture?.chills ?? current.chills,
-        matches: previewFixture?.matches ?? current.matches,
+        members: room === "general" ? previewFixture?.members ?? [] : [],
+        likedMembers: current.likedMembers ?? (previewFixture?.members ?? []).filter((member) => member.liked),
       }));
       setDataUpdatedAt(Date.now());
       setLoading(false);
@@ -441,19 +671,6 @@ export default function PulseApp({
     }
   }, [data.matches, selectedMatch, closeChat]);
   useEffect(() => {
-    const open = Boolean(applyId || selectedChat || selectedMatch || reportTarget);
-    if (!open) return;
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      if (reportTarget) setReportTarget(null);
-      else if (applyId) setApplyId(null);
-      else closeChat();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [applyId, selectedChat, selectedMatch, reportTarget, closeChat]);
-  useEffect(() => {
     if (preview) return;
     const chatId = selectedMatch ?? selectedChat;
     if (!chatId || !canChat) return;
@@ -574,15 +791,8 @@ export default function PulseApp({
   }
   const onRoomVisibility = async (visible: boolean) => {
     if (room === "general") return;
-    const multi = rights.multiRooms;
-    await act(
-      { action: "room", room, visible, consent: visible },
-      visible
-        ? multi
-          ? "Connecté à ce salon."
-          : "Connecté à ce salon. Les autres salons thématiques ont été quittés (gratuit = 1 à la fois)."
-        : "Tu as quitté ce salon.",
-    );
+    await act({ action: "room", room, visible, consent: visible }, visible
+      ? "Ton profil est maintenant visible dans ce salon." : "Ton profil a été retiré de ce salon.");
   };
   const onCreate = async (event: FormEvent) => {
     event.preventDefault();
@@ -629,7 +839,7 @@ export default function PulseApp({
     const chatId = selectedMatch ?? selectedChat;
     if (!chatId || !trimmed || !canChat) return;
     if (!canWriteText) {
-      setError("Impossible d’envoyer ce message pour le moment.");
+      setError("Le chat texte nécessite l’abonnement Libre. Activez un abonnement pour écrire davantage.");
       return;
     }
     if (preview) {
@@ -798,45 +1008,35 @@ export default function PulseApp({
     else void startRecording();
   };
 
-  const onSendPosition = () => {
+  const onSendPosition = async () => {
     const chatId = selectedMatch ?? selectedChat;
     if (!chatId || !canChat) return;
-    setShowLocationShare(true);
-  };
-
-  const confirmSendPosition = async (coords: SharedCoords) => {
-    const chatId = selectedMatch ?? selectedChat;
-    if (!chatId || !canChat) return;
-    setShowLocationShare(false);
-    const metadata = { lat: coords.lat, lng: coords.lng };
-    if (preview) {
-      setMessages((previous) => [
-        ...previous,
-        {
+    if (!navigator.geolocation) {
+      window.alert("La géolocalisation n'est pas disponible.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      const metadata = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      if (preview) {
+        setMessages((previous) => [...previous, {
           id: crypto.randomUUID(),
           sender_id: previewFixture!.account!.id,
           body: "",
           kind: "position",
           metadata: JSON.stringify(metadata),
           created_at: new Date().toISOString(),
-        },
-      ]);
-      return;
-    }
-    const session = chatSession.current;
-    const ok = await act(
-      {
-        action: selectedMatch ? "send-match" : "send",
-        id: chatId,
-        body: "",
-        kind: "position",
-        metadata,
-      },
-      "Position partagée avec succès.",
-    );
-    if (session !== chatSession.current) return;
-    if (ok) setChatRevision((revision) => revision + 1);
-    else if (selectedMatch) closeChat();
+        }]);
+        return;
+      }
+      const session = chatSession.current;
+      const ok = await act(
+        { action: selectedMatch ? "send-match" : "send", id: chatId, body: "", kind: "position", metadata },
+        "Position partagée avec succès.",
+      );
+      if (session !== chatSession.current) return;
+      if (ok) setChatRevision((revision) => revision + 1);
+      else if (selectedMatch) closeChat();
+    }, () => window.alert("Position refusée ou indisponible."));
   };
   const loadGifs = async (search: string) => {
     setGifLoading(true);
@@ -1091,9 +1291,9 @@ export default function PulseApp({
   };
   return (
     <div
-      className={`app-shell${tab === "members" && data.account ? ` is-discovery discovery-shell-${room}` : " is-after-dark"}`}
+      className={`app-shell ${tab === "members" && data.account ? "is-discovery" : ""}`}
     >
-      <header className="app-header liquid-glass">
+      <header className="app-header">
         <div className="app-header-inner">
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Le lien natif évite une erreur React constatée avec Vinext. */}
           <a className="brand" href="/">
@@ -1106,18 +1306,16 @@ export default function PulseApp({
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Même retour à l’accueil que le logo. */}
             <a href="/">Le site</a>
             {data.account && <a href="/espace/exemples">Voir les exemples</a>}
-            {preview && <span className="designer-chip">Aperçu</span>}
-            {!preview && (
-              <button
-                type="button"
-                onClick={async () => {
-                  await fetch("/api/auth/logout", { method: "POST" });
-                  window.location.href = "/";
-                }}
-              >
-                Déconnexion
-              </button>
-            )}
+            {preview && <span>Mode concepteur</span>}
+            <button
+              type="button"
+              onClick={async () => {
+                await fetch("/api/auth/logout", { method: "POST" });
+                window.location.href = "/";
+              }}
+            >
+              Déconnexion
+            </button>
           </div>
         </div>
       </header>
@@ -1155,7 +1353,7 @@ export default function PulseApp({
             </div>
           )}
         </div>
-        {preview && tab !== "members" && (
+        {preview && (
           <p className="status-line success" role="status">
             Aperçu du site avec des profils et des sorties fictifs. Aucune inscription requise.
           </p>
@@ -1171,7 +1369,7 @@ export default function PulseApp({
           </p>
         )}
         {loading ? (
-          <div className="app-panel liquid-glass liquid-glass--round">
+          <div className="app-panel">
             <p>Chargement de votre espace…</p>
           </div>
         ) : !data.account ? (
@@ -1183,7 +1381,7 @@ export default function PulseApp({
           />
         ) : (
           <>
-            <nav className="app-tabs liquid-glass liquid-glass--pill" aria-label="Sections de l’espace membre">
+            <nav className="app-tabs" aria-label="Sections de l’espace membre">
               {tabs.map(([key, label]) => (
                 <button
                   key={key}
@@ -1198,6 +1396,7 @@ export default function PulseApp({
             </nav>
             {tab === "discover" && (
               <section>
+                <RoomNavigation room="after" onChange={selectRoom} />
                 <h2>After d’After</h2>
                 <p>Soirées privées en appartement entre adultes consentants. Propose une soirée entre hommes ou publie une recherche. Chaque hôte choisit ses invités ; aucune adresse privée n’est publique.</p>
                 <div className="hero-actions">
@@ -1347,7 +1546,7 @@ export default function PulseApp({
               />
             )}
             {tab === "requests" && (
-              <section className="app-panel liquid-glass liquid-glass--round">
+              <section className="app-panel">
                 <h2>Demandes et participations</h2>
                 <p>
                   Gère les réponses reçues sur tes annonces et suis tes
@@ -1521,7 +1720,7 @@ export default function PulseApp({
               </section>
             )}
             {tab === "messages" && (
-              <section className="app-panel liquid-glass liquid-glass--round">
+              <section className="app-panel">
                 <h2>Messages</h2>
                 {data.matches.length > 0 && (
                   <div className="match-strip" aria-label="Tes matches">
@@ -1598,20 +1797,10 @@ export default function PulseApp({
                 members={data.members}
                 advertisements={rights.showAdvertisements ? (preview ? [HOUSE_AD] : data.advertisements ?? []) : []}
                 room={room}
+                onRoomChange={selectRoom}
                 visibleInRoom={data.account.rooms?.includes(room as ThemedRoom) ?? false}
                 onRoomVisibility={(visible) => void onRoomVisibility(visible)}
-                multiRooms={preview || rights.multiRooms}
-                onUpgradeMultiRooms={
-                  preview
-                    ? undefined
-                    : () => {
-                        window.location.href = "/abonnement";
-                      }
-                }
-                onLikes={() => setTab("likes")}
-                onMessages={() => setTab("messages")}
-                onProfile={() => setTab("profile")}
-                advancedFilters={preview || rights.advancedFilters}
+                advancedFilters={rights.advancedFilters}
                 updatedAt={dataUpdatedAt}
                 ownId={data.account.id}
                 ownCity={data.account.city}
@@ -1634,21 +1823,6 @@ export default function PulseApp({
                     member.liked ? "Like retiré." : "Profil aimé.",
                   )
                 }
-                canChatWith={(id) => matchIds.has(id)}
-                onChat={(member) => {
-                  if (matchIds.has(member.id)) {
-                    openMatch(member.id);
-                    return;
-                  }
-                  if (!member.liked) {
-                    void act(
-                      { action: "like", id: member.id, liked: true },
-                      "Like envoyé. Tu pourras discuter dès que c’est réciproque.",
-                    );
-                    return;
-                  }
-                  setFlash("En attente du like en retour pour ouvrir la discussion.");
-                }}
                 onReport={(id) => setReportTarget({ kind: "member", id })}
                 onBlock={(member) => {
                   if (window.confirm(`Bloquer ${member.pseudo} ?`))
@@ -1660,7 +1834,7 @@ export default function PulseApp({
               />
             )}
             {tab === "likes" && (
-              <section className="app-panel liquid-glass liquid-glass--round">
+              <section className="app-panel">
                 <h2>Likes</h2>
                 <div className="likes-tabs" role="tablist" aria-label="Catégories de likes">
                   <button type="button" role="tab" aria-selected={likesView === "matches"} className={likesView === "matches" ? "active" : ""} onClick={() => setLikesView("matches")}>Tu as matché</button>
@@ -1692,7 +1866,7 @@ export default function PulseApp({
               </section>
             )}
             {tab === "profile" && (
-              <section className="app-panel liquid-glass liquid-glass--round">
+              <section className="app-panel">
                 <h2>Mon profil</h2>
                 <p>
                   Choisis les informations à afficher sur ta fiche. Ta date de
@@ -2340,7 +2514,7 @@ export default function PulseApp({
           </>
         )}
         {data.account && tab === "notifications" && (
-          <section className="app-panel liquid-glass liquid-glass--round" style={{ marginTop: 18 }}>
+          <section className="app-panel" style={{ marginTop: 18 }}>
             <h2>Notifications</h2>
             {data.notifications.length === 0 && (
               <p className="app-empty">Aucune notification pour le moment.</p>
@@ -2370,14 +2544,27 @@ export default function PulseApp({
         )}
       </main>
       {data.account && (
-        <RoomNavigation
-          room={tab === "discover" ? "after" : room}
-          onChange={(next) => {
-            selectRoom(next);
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }}
-          variant="bottom"
-        />
+        <nav className="app-bottom-nav" aria-label="Navigation mobile">
+          {mobileTabs.map(([key, label, Icon]) => (
+            <button
+              key={key}
+              className={tab === key ? "active" : ""}
+              aria-pressed={tab === key}
+              type="button"
+              onClick={() => {
+                setTab(key);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            >
+              <Icon
+                size={20}
+                strokeWidth={tab === key ? 2.5 : 1.8}
+                fill={key === "likes" && tab === key ? "currentColor" : "none"}
+              />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
       )}
       {applyId && (
         <div
@@ -2603,8 +2790,8 @@ export default function PulseApp({
                   {!canWriteText && chatCanSendText !== null && (
                     <p className="typing-line">
                       {isFreeTier
-                        ? "Tu ne peux plus écrire dans cette discussion."
-                        : "Impossible d’envoyer ce message pour le moment."}
+                        ? "Le premier message gratuit a été utilisé. Libre permet de continuer."
+                        : "Le chat texte nécessite l’abonnement Libre. Activez un abonnement pour écrire davantage."}
                     </p>
                   )}
                   <form className="chat-send" onSubmit={onSend}>
@@ -2667,7 +2854,7 @@ export default function PulseApp({
                     )}
                     <input
                       aria-label="Votre message"
-                      maxLength={500}
+                      maxLength={1000}
                       value={chatBody}
                       onChange={(e) => setChatBody(e.target.value)}
                       placeholder="Écrire un message…"
@@ -2676,12 +2863,7 @@ export default function PulseApp({
                     <button type="submit" disabled={busy || !chatBody.trim() || !canWriteText}>
                       Envoyer
                     </button>
-                    <button
-                      type="button"
-                      disabled={busy || !canWriteText}
-                      aria-label="Envoyer une localisation"
-                      onClick={onSendPosition}
-                    >
+                    <button type="button" disabled={busy || !canWriteText} onClick={onSendPosition}>
                       📍
                     </button>
                     <label style={{ cursor: "pointer" }}>
@@ -2722,18 +2904,6 @@ export default function PulseApp({
           </div>
         </div>
       )}
-      <LocationShare
-        open={showLocationShare}
-        accent={
-          room === "pompeurs"
-            ? "#b0102a"
-            : room === "trans-trav"
-              ? "#e90f6d"
-              : "#9d00e3"
-        }
-        onClose={() => setShowLocationShare(false)}
-        onSend={(coords) => void confirmSendPosition(coords)}
-      />
       {reportTarget && (
         <div
           className="modal-backdrop"
@@ -2765,7 +2935,7 @@ export default function PulseApp({
                 Motif
                 <textarea
                   required
-                  maxLength={500}
+                  maxLength={1000}
                   value={reportReason}
                   onChange={(e) => setReportReason(e.target.value)}
                 />
@@ -2946,6 +3116,272 @@ export default function PulseApp({
         </dialog>
       )}
     </div>
+  );
+}
+
+function Onboarding({
+  profile,
+  setProfile,
+  onSubmit,
+  busy,
+}: {
+  profile: ProfileDraft;
+  setProfile: (profile: ProfileDraft) => void;
+  onSubmit: (event: FormEvent) => void;
+  busy: boolean;
+}) {
+  return (
+    <section className="app-panel">
+      <h2>Commence par te présenter</h2>
+      <p>
+        Ton profil sera visible par les autres membres. PulseGay est réservé aux
+        personnes majeures.
+      </p>
+      <form onSubmit={onSubmit} className="form-grid">
+        <label className="field">
+          Pseudo
+          <input
+            required
+            minLength={2}
+            maxLength={32}
+            value={profile.pseudo}
+            onChange={(e) => setProfile({ ...profile, pseudo: e.target.value })}
+          />
+        </label>
+        <label className="field">
+          Ville
+          <input
+            required
+            maxLength={60}
+            value={profile.city}
+            onChange={(e) => setProfile({ ...profile, city: e.target.value })}
+          />
+        </label>
+        <label className="field field-full">
+          Quelques mots sur toi
+          <textarea
+            maxLength={500}
+            value={profile.bio}
+            onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
+            placeholder="Tes envies de sorties, ce que tu aimes partager…"
+          />
+        </label>
+        <label className="field">
+          Date de naissance
+          <input
+            required
+            type="date"
+            max={new Date().toISOString().slice(0, 10)}
+            value={profile.birthdate}
+            onChange={(e) =>
+              setProfile({ ...profile, birthdate: e.target.value })
+            }
+          />
+        </label>
+        <label className="consent-label field-full">
+          <input
+            required
+            type="checkbox"
+            checked={profile.consent}
+            onChange={(e) =>
+              setProfile({ ...profile, consent: e.target.checked })
+            }
+          />
+          <span>
+            Je consens librement au traitement de mon profil et de mon
+            appartenance à une communauté gay et bi pour utiliser PulseGay. Je
+            confirme avoir au moins 18 ans.{" "}
+            <a
+              href="/confidentialite"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Lire la politique de confidentialité
+            </a>
+            .
+          </span>
+        </label>
+        <fieldset className="profile-section field-full">
+          <legend>Tags</legend>
+          <p>Coche les tags qui te décrivent le mieux.</p>
+          <div className="tag-grid">
+            {PROFILE_TAGS.map((tag) => (
+              <label className="consent-label" key={tag}>
+                <input
+                  type="checkbox"
+                  checked={profile.tags.includes(tag)}
+                  onChange={(event) =>
+                    setProfile({
+                      ...profile,
+                      tags: event.target.checked
+                        ? [...profile.tags, tag]
+                        : profile.tags.filter((t) => t !== tag),
+                    })
+                  }
+                />
+                <span>{tag}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className="form-actions field-full">
+          <button
+            className="button button-gradient"
+            disabled={busy}
+            type="submit"
+          >
+            Créer mon profil
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function CreateForm({
+  create,
+  setCreate,
+  onSubmit,
+  busy,
+}: {
+  create: {
+    title: string;
+    description: string;
+    category: string;
+    listing_kind: string;
+    city: string;
+    district: string;
+    starts_at: string;
+    capacity: string;
+    address: string;
+  };
+  setCreate: (c: {
+    title: string;
+    description: string;
+    category: string;
+    listing_kind: string;
+    city: string;
+    district: string;
+    starts_at: string;
+    capacity: string;
+    address: string;
+  }) => void;
+  onSubmit: (event: FormEvent) => void;
+  busy: boolean;
+}) {
+  return (
+    <section className="app-panel">
+      <h2>Publier dans After d’After</h2>
+      <p>
+        Donne assez de détails pour que les membres sachent à quoi s’attendre.
+        L’adresse exacte reste réservée aux participants acceptés.
+      </p>
+      <form className="form-grid" onSubmit={onSubmit}>
+        <label className="field field-full">Type d’annonce
+          <select aria-label="Type d’annonce" value={create.listing_kind} onChange={(event) => setCreate({ ...create, listing_kind: event.target.value,
+            ...(event.target.value === "looking" ? { category: "soiree", address: "" } : {}) })}>
+            {AFTER_LISTING_KINDS.map((entry) => <option value={entry.id} key={entry.id}>{entry.label}</option>)}
+          </select>
+        </label>
+        {create.listing_kind === "looking" && <p className="field-full">Indique la ville, la date souhaitée et tes attentes. Les organisateurs pourront te proposer leur soirée en privé. Aucune adresse n’est demandée.</p>}
+        <label className="field field-full">
+          Titre
+          <input
+            required
+            minLength={3}
+            maxLength={90}
+            value={create.title}
+            onChange={(e) => setCreate({ ...create, title: e.target.value })}
+            placeholder="Ex. Un verre après le travail"
+          />
+        </label>
+        <label className="field field-full">
+          Description
+          <textarea
+            required
+            minLength={5}
+            maxLength={2000}
+            value={create.description}
+            onChange={(e) =>
+              setCreate({ ...create, description: e.target.value })
+            }
+            placeholder="L’ambiance, le programme, les infos utiles…"
+          />
+        </label>
+        <label className="field">
+          Catégorie
+          <select
+            value={create.category}
+            disabled={create.listing_kind === "looking"}
+            onChange={(e) => setCreate({ ...create, category: e.target.value })}
+          >
+            {categories.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Nombre de places
+          <input
+            required
+            type="number"
+            min="1"
+            max="150"
+            value={create.capacity}
+            disabled={create.listing_kind === "looking"}
+            onChange={(e) => setCreate({ ...create, capacity: e.target.value })}
+          />
+        </label>
+        <label className="field">
+          Ville
+          <input
+            required
+            maxLength={60}
+            value={create.city}
+            onChange={(e) => setCreate({ ...create, city: e.target.value })}
+          />
+        </label>
+        <label className="field">
+          Quartier
+          <input
+            maxLength={70}
+            value={create.district}
+            onChange={(e) => setCreate({ ...create, district: e.target.value })}
+          />
+        </label>
+        <label className="field">
+          Date et heure
+          <input
+            required
+            type="datetime-local"
+            value={create.starts_at}
+            onChange={(e) =>
+              setCreate({ ...create, starts_at: e.target.value })
+            }
+          />
+        </label>
+        <label className="field">
+          Adresse exacte (privée)
+          <input
+            maxLength={240}
+            value={create.address}
+            disabled={create.listing_kind === "looking"}
+            onChange={(e) => setCreate({ ...create, address: e.target.value })}
+          />
+        </label>
+        <div className="form-actions field-full">
+          <button
+            className="button button-gradient"
+            type="submit"
+            disabled={busy}
+          >
+            Publier l’annonce
+          </button>
+        </div>
+      </form>
+    </section>
   );
 }
 

@@ -92,18 +92,13 @@ async function endpoint(request: Request) {
       if (file.size > 5 * 1024 * 1024) {
         return Response.json({ error: "Le fichier ne doit pas dépasser 5 Mo." }, { status: 422, headers: responseHeaders });
       }
-      const { assertUploadType, ALBUM_IMAGE_TYPES } = await import("../../../lib/upload-media");
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const checked = assertUploadType(bytes, ALBUM_IMAGE_TYPES);
-      if (!checked.ok) {
-        return Response.json({ error: checked.error }, { status: 422, headers: responseHeaders });
-      }
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
+      const bytes = await file.arrayBuffer();
       await env.DB.prepare(
         "INSERT INTO album_photos (id, album_id, image, content_type, created_at) VALUES (?, ?, ?, ?, ?)",
       )
-        .bind(id, albumId, bytes, checked.contentType, now)
+        .bind(id, albumId, bytes, file.type || "image/webp", now)
         .run();
       return Response.json({ ok: true, id, url: `/api/album-photo?id=${id}` }, { status: 201, headers: responseHeaders });
     }

@@ -1,19 +1,7 @@
 export const PROFILE_ROOMS = [
-  {
-    id: "general",
-    label: "Pulse Gay / Bi / Hétéro",
-    description: "Le salon général : tout le monde, toutes orientations, une seule découverte.",
-  },
-  {
-    id: "trans-trav",
-    label: "Trans/Trav",
-    description: "Un espace ouvert aux personnes et aux rencontres autour de ce thème, sans classement automatique de genre.",
-  },
-  {
-    id: "pompeurs",
-    label: "Les suceurs",
-    description: "Un espace thématique pour les adultes qui souhaitent s’y présenter volontairement.",
-  },
+  { id: "general", label: "Tous les profils", description: "La découverte générale PulseGay." },
+  { id: "trans-trav", label: "Trans/Trav", description: "Un espace ouvert aux personnes et aux rencontres autour de ce thème, sans classement automatique de genre." },
+  { id: "pompeurs", label: "Pompeurs/Pompeuses", description: "Un espace thématique pour les adultes qui souhaitent s’y présenter volontairement." },
 ] as const;
 export type ProfileRoom = (typeof PROFILE_ROOMS)[number]["id"];
 export type ThemedRoom = Exclude<ProfileRoom, "general">;

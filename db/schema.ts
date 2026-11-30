@@ -35,10 +35,6 @@ export const members = sqliteTable(
     details: text().notNull().default("{}"),
     subscription_tier: text().notNull().default("free"),
     subscription_until: text(),
-    stripe_customer_id: text(),
-    /** Fenêtre quota découverte gratuit (style Pompeurs), ISO. */
-    discovery_quota_started_at: text(),
-    discovery_quota_used: integer().notNull().default(0),
     incognito: integer().notNull().default(0),
     hide_online: integer().notNull().default(0),
     role: text({ enum: ["member", "moderator", "admin"] }).notNull().default("member"),
@@ -46,7 +42,6 @@ export const members = sqliteTable(
     joined_at: text(),
     last_seen_at: text(),
     typing_at: text(),
-    suspended_at: text(),
   },
   (t) => [
     uniqueIndex("member_pseudo").on(sql`lower(${t.pseudo})`),
@@ -235,32 +230,6 @@ export const blocks = sqliteTable(
   ],
 );
 
-/** Blocage durable par hash d’e-mail — survit à la suppression / recréation du compte cible. */
-export const emailBlocks = sqliteTable(
-  "email_blocks",
-  {
-    author_id: text()
-      .notNull()
-      .references(() => members.id, { onDelete: "cascade" }),
-    email_hash: text().notNull(),
-    created_at: text().notNull(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.author_id, t.email_hash] }),
-    index("email_blocks_hash").on(t.email_hash),
-  ],
-);
-
-export const authAttempts = sqliteTable(
-  "auth_attempts",
-  {
-    id: text().primaryKey(),
-    attempt_key: text().notNull(),
-    created_at: text().notNull(),
-  },
-  (t) => [index("auth_attempts_key_created").on(t.attempt_key, t.created_at)],
-);
-
 export const likes = sqliteTable(
   "likes",
   {
@@ -349,33 +318,6 @@ export const reports = sqliteTable(
   },
   (t) => [
     uniqueIndex("one_report_per_target").on(t.author_id, t.kind, t.target_id),
-  ],
-);
-
-export const supportTickets = sqliteTable(
-  "support_tickets",
-  {
-    id: text().primaryKey(),
-    author_id: text()
-      .notNull()
-      .references(() => members.id, { onDelete: "cascade" }),
-    subject: text().notNull(),
-    body: text().notNull(),
-    status: text({ enum: ["open", "in_progress", "resolved", "closed"] })
-      .notNull()
-      .default("open"),
-    admin_note: text(),
-    created_at: text().notNull(),
-    updated_at: text().notNull(),
-    resolved_at: text(),
-  },
-  (t) => [
-    index("support_tickets_status").on(t.status, t.created_at),
-    index("support_tickets_author").on(t.author_id, t.created_at),
-    check(
-      "support_ticket_status",
-      sql`${t.status} IN ('open','in_progress','resolved','closed')`,
-    ),
   ],
 );
 
@@ -484,22 +426,4 @@ export const voiceMessages = sqliteTable(
     index("voice_messages_message").on(t.message_id),
     index("voice_messages_match").on(t.match_message_id),
   ],
-);
-
-export const stripeCheckouts = sqliteTable(
-  "stripe_checkouts",
-  {
-    session_id: text().primaryKey(),
-    member_id: text()
-      .notNull()
-      .references(() => members.id, { onDelete: "cascade" }),
-    offer_id: text().notNull(),
-    tier: text().notNull(),
-    amount_cents: integer().notNull(),
-    currency: text().notNull().default("eur"),
-    status: text().notNull().default("open"),
-    created_at: text().notNull(),
-    completed_at: text(),
-  },
-  (t) => [index("stripe_checkouts_member").on(t.member_id, t.created_at)],
 );

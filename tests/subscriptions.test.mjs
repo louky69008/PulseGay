@@ -44,10 +44,9 @@ function fixture(t) {
 }
 
 test("matrice des droits : Gratuit, Essentiel, Libre, expiration et valeur inconnue", () => {
-  for (const [tier, photos, paid, unlimited] of [["free", 2, false, false], ["plus", 5, true, false], ["gold", null, true, true]]) {
+  for (const [tier, profiles, photos, paid, unlimited] of [["free", 50, 2, false, false], ["plus", 200, 5, true, false], ["gold", null, null, true, true]]) {
     const rights = subscriptionRights({ subscription_tier: tier });
-    assert.equal(rights.discoveryLimit, null);
-    assert.equal(rights.textLimit, null);
+    assert.equal(rights.discoveryLimit, profiles);
     assert.equal(rights.ephemeralLimit, photos);
     for (const name of ["readReceipts", "profileViews", "incognito", "privateAlbums", "fullProfile", "savedPhrases", "voice", "advancedFilters"]) assert.equal(rights[name], paid);
     for (const name of ["typing", "translate", "unsend"]) assert.equal(rights[name], unlimited);
@@ -56,7 +55,7 @@ test("matrice des droits : Gratuit, Essentiel, Libre, expiration et valeur incon
   for (const until of ["2000-01-01T00:00:00Z", "date-invalide"]) {
     assert.equal(subscriptionRights({ subscription_tier: "gold", subscription_until: until }).tier, "free");
   }
-  assert.equal(subscriptionRights({ subscription_tier: "autre" }).discoveryLimit, null);
+  assert.equal(subscriptionRights({ subscription_tier: "autre" }).discoveryLimit, 50);
   assert.equal(subscriptionRights({ subscription_tier: "free", role: "admin" }).unlimited, true);
 });
 
@@ -77,12 +76,12 @@ test("un même compte ouvre les droits puis les perd immédiatement à chaque ch
   }
 });
 
-test("découverte illimitée à tous les paliers (modèle pompeurs)", async (t) => {
+test("limites découverte : 50 puis 200 puis tous, puis retour à 50 sans recréer le compte", async (t) => {
   const f = fixture(t);
   for (let i = 0; i < 205; i++) f.add(`profil-${i}`);
-  for (const tier of ["free", "plus", "gold", "free"]) {
+  for (const [tier, n] of [["free", 50], ["plus", 200], ["gold", 207], ["free", 50]]) {
     f.tier("a", tier);
-    assert.equal((await f.call("a"))[1].members.length, 207);
+    assert.equal((await f.call("a"))[1].members.length, n);
   }
 });
 
@@ -99,21 +98,26 @@ test("expiration : aucun maintien des droits payants et incognito non persistant
 });
 
 
-test("texte illimité dès le Gratuit ; vocal réservé au payant", async (t) => {
+test("texte : un premier message gratuit possible, Libre libère la suite, rétrogradation bloque", async (t) => {
   const f = fixture(t);
   assert.equal((await f.call("a", undefined, "?match=b"))[1].rights.canSendText, true);
   assert.equal((await f.call("a", { action: "send-match", id: "b", body: "Salut" }))[0], 200);
-  assert.equal((await f.call("a", { action: "send-match", id: "b", body: "Deuxième" }))[0], 200);
-  assert.equal((await f.call("a", { action: "send-match", id: "b", body: "Troisième" }))[0], 200);
-  assert.equal((await f.call("a", { action: "send-match", id: "b", kind: "voice" }))[0], 403);
+  assert.equal((await f.call("a", undefined, "?match=b"))[1].rights.canSendText, false);
   f.tier("a", "plus");
-  assert.equal((await f.call("a", { action: "send-match", id: "b", kind: "voice" }))[0], 200);
+  assert.equal((await f.call("a", { action: "send-match", id: "b", body: "Deuxième" }))[0], 403);
+  // La description Essentiel annonce un message par discussion, pas un second quota supplémentaire.
+  assert.equal((await f.call("a", { action: "send-match", id: "c", body: "Premier autre discussion" }))[0], 200);
+  f.tier("a", "gold");
+  assert.equal((await f.call("a", undefined, "?match=b"))[1].rights.canSendText, true);
+  assert.equal((await f.call("a", { action: "send-match", id: "b", body: "Libre fonctionne" }))[0], 200);
+  f.tier("a", "free");
+  assert.equal((await f.call("a", { action: "send-match", id: "b", body: "Encore" }))[0], 403);
 });
 
-test("un faux préfixe Photo reste du texte ; vocal toujours payant", async (t) => {
+test("un faux préfixe Photo ne contourne plus la limite de texte", async (t) => {
   const f = fixture(t);
   await f.call("a", { action: "send-match", id: "b", body: "Salut" });
-  assert.equal((await f.call("a", { action: "send-match", id: "b", body: "📷 Photo texte en plus" }))[0], 200);
+  assert.equal((await f.call("a", { action: "send-match", id: "b", body: "📷 Photo texte en plus" }))[0], 403);
   assert.equal((await f.call("a", { action: "send-match", id: "b", kind: "photo" }))[0], 200);
   assert.equal((await f.call("a", { action: "send-match", id: "b", kind: "voice" }))[0], 403);
   f.tier("a", "plus");
@@ -172,11 +176,11 @@ test("albums privés : déblocage payant puis retrait après expiration et downg
 });
 
 
-test("texte concurrent : les deux messages passent sans quota", async (t) => {
+test("texte concurrent : un seul message est accepté sur un compte limité", async (t) => {
   const f = fixture(t);
   f.tier("a", "plus");
   const responses = await Promise.all([f.call("a", {action:"send-match",id:"b",body:"Un"}),f.call("a", {action:"send-match",id:"b",body:"Deux"})]);
-  assert.deepEqual(responses.map(([status])=>status).sort(),[200,200]);
+  assert.deepEqual(responses.map(([status])=>status).sort(),[200,403]);
 });
 
 test("Libre : traduction simulée et annulation autorisées, retrait immédiat en Essentiel",async(t)=>{
@@ -220,17 +224,16 @@ test("filtres présence/âge : requêtes API verrouillées en Gratuit, déblocag
   assert.equal((await f.call("a",undefined,"?filter=online"))[0],403);
 });
 
-test("sélection automatique : actifs puis récents en tête, sans plafond Gratuit",async(t)=>{
+test("sélection automatique gratuite : actifs puis récents avant LIMIT 50, sans remontée par score",async(t)=>{
   const f=fixture(t);
   for(let i=0;i<55;i++)f.add(`ancien-${i}`);
   f.add("recent");f.add("actif");f.add("masque");
   const at=(ms)=>new Date(Date.now()-ms).toISOString();
-  // Même ville que le viewer (Paris) pour isoler le classement par présence.
-  f.sql.prepare("UPDATE members SET last_seen_at=?,city='Paris',details=? WHERE id='recent'").run(at(2*3_600_000),JSON.stringify({gender:"homme",tribes:["Geek"]}));
-  f.sql.prepare("UPDATE members SET last_seen_at=?,city='Paris' WHERE id='actif'").run(at(30_000));
+  f.sql.prepare("UPDATE members SET last_seen_at=?,city='Lyon',details=? WHERE id='recent'").run(at(2*3_600_000),JSON.stringify({gender:"homme",tribes:["Geek"]}));
+  f.sql.prepare("UPDATE members SET last_seen_at=?,city='Lyon' WHERE id='actif'").run(at(30_000));
   f.sql.prepare("UPDATE members SET last_seen_at=?,hide_online=1 WHERE id='masque'").run(at(1000));
   const [,data]=await f.call("a");
-  assert.equal(data.members.length, 60); // hors viewer a : b,c + 55 anciens + recent + actif + masque
+  assert.equal(data.members.length,50);
   assert.deepEqual(data.members.slice(0,2).map(m=>m.id),["actif","recent"]);
   assert.equal(data.members[0].online,true);assert.equal(data.members[1].online,false);
   assert.equal(data.members[1].recentlyActive,true);

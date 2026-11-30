@@ -2,12 +2,6 @@ import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { mediaAccount } from "../../../lib/media-access";
 import { type Database, profilePhotos } from "../../../lib/pulse";
-import {
-  assertUploadType,
-  mediaResponseHeaders,
-  PROFILE_IMAGE_TYPES,
-  PROFILE_VIDEO_TYPES,
-} from "../../../lib/upload-media";
 
 export const dynamic = "force-dynamic";
 
@@ -34,9 +28,6 @@ async function endpoint(request: Request) {
   if (!await mediaAccount(db, user.userId)) return Response.json({ error: "Profil adulte requis." }, { status: 403, headers: responseHeaders });
 
   if (request.method === "POST") {
-    if (request.headers.get("origin") !== new URL(request.url).origin) {
-      return Response.json({ error: "Origine refusée." }, { status: 403, headers: responseHeaders });
-    }
     const formData = await request.formData().catch(() => null);
     if (!formData) {
       return Response.json({ error: "Format invalide." }, { status: 400, headers: responseHeaders });
@@ -49,10 +40,9 @@ async function endpoint(request: Request) {
       return Response.json({ error: "La photo de profil ne doit pas dépasser 1 Mo." }, { status: 422, headers: responseHeaders });
     }
     const isVideo = String(formData.get("is_video") ?? "").trim() === "1";
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const checked = assertUploadType(bytes, isVideo ? PROFILE_VIDEO_TYPES : PROFILE_IMAGE_TYPES);
-    if (!checked.ok) {
-      return Response.json({ error: checked.error }, { status: 422, headers: responseHeaders });
+    const expectedType = isVideo ? "video/mp4" : "image/webp";
+    if (!file.type.startsWith(isVideo ? "video/" : "image/")) {
+      return Response.json({ error: "Type de fichier invalide." }, { status: 422, headers: responseHeaders });
     }
     const existing = await profilePhotos(db, user.userId);
     const existingVideos = existing.filter((p) => p.is_video).length;
@@ -72,7 +62,7 @@ async function endpoint(request: Request) {
       `INSERT INTO member_photos (id, member_id, image, content_type, is_video, order_idx, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
     )
-      .bind(id, user.userId, bytes, checked.contentType, isVideo ? 1 : 0, existing.length, now)
+      .bind(id, user.userId, await file.arrayBuffer(), file.type || expectedType, isVideo ? 1 : 0, existing.length, now)
       .run();
     return Response.json({ ok: true, id, url: `/api/member-photo?id=${id}` }, { status: 201, headers: responseHeaders });
   }
@@ -97,20 +87,20 @@ async function endpoint(request: Request) {
     const id = url.searchParams.get("id");
     if (!id) return Response.json({ error: "ID requis." }, { status: 400, headers: responseHeaders });
     const row = await env.DB.prepare(
-      "SELECT image, content_type, member_id, is_video FROM member_photos WHERE id=?",
+      "SELECT image, content_type, member_id FROM member_photos WHERE id=?",
     )
       .bind(id)
-      .first<{ image: ArrayBuffer; content_type: string; member_id: string; is_video: number }>();
+      .first<{ image: ArrayBuffer; content_type: string; member_id: string }>();
     const blocked = row && await db.prepare("SELECT 1 FROM blocks WHERE (author_id=?1 AND target_id=?2) OR (author_id=?2 AND target_id=?1)")
       .bind(user.userId, row.member_id).first();
     if (!row || blocked) {
       return Response.json({ error: "Photo introuvable." }, { status: 404, headers: responseHeaders });
     }
-    const allowed = Number(row.is_video) === 1 ? PROFILE_VIDEO_TYPES : PROFILE_IMAGE_TYPES;
-    const sniffed = assertUploadType(new Uint8Array(row.image), allowed);
-    const contentType = sniffed.ok ? sniffed.contentType : "application/octet-stream";
     return new Response(row.image, {
-      headers: mediaResponseHeaders(contentType, sniffed.ok && !row.is_video ? "inline" : "attachment"),
+      headers: {
+        "Content-Type": row.content_type,
+        ...responseHeaders,
+      },
     });
   }
 

@@ -1,155 +1,27 @@
-.sponsored-card {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-}
-
-.sponsored-card-link {
-  position: absolute;
-  inset: 0;
-  display: block;
-  color: #fff;
-  overflow: hidden;
-  border-radius: inherit;
-  text-decoration: none;
-}
-
-.sponsored-card-link:focus-visible {
-  outline: 3px solid #e4b6ff;
-  outline-offset: -4px;
-}
-
-.sponsored-card-label {
-  position: absolute;
-  top: 7px;
-  left: 7px;
-  z-index: 2;
-  width: fit-content;
-  max-width: calc(100% - 14px);
-  padding: 4px 6px;
-  border: 1px solid #ffffff36;
-  border-radius: 5px;
-  background: #130923e8;
-  color: #fff;
-  font-size: clamp(7px, 1.5vw, 9px);
-  font-weight: 750;
-  letter-spacing: 0.3px;
-  line-height: 1.3;
-}
-
-.sponsored-card-image {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.sponsored-card-fallback {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse at 75% 5%, #dd38cb55, transparent 65%),
-    linear-gradient(145deg, #4a1a78, #1a0d2e 75%);
-}
-
-.sponsored-card-shade {
-  pointer-events: none;
-}
-
-.sponsored-card-copy {
-  position: absolute;
-  z-index: 1;
-  inset: auto 9px 10px;
-  display: grid;
-  gap: 4px;
-  pointer-events: none;
-}
-
-.sponsored-card-copy > strong {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: clamp(11px, 2.5vw, 16px);
-  line-height: 1.18;
-}
-
-.sponsored-card-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: #ffffff24;
-  border: 1px solid #ffffff3a;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
-}
-
-.sponsored-card-copy > small {
-  color: #f0b4ff;
-  font-size: clamp(8px, 1.9vw, 11px);
-  font-weight: 700;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sponsored-card-desc {
-  color: #e1d5eb;
-  font-size: clamp(8px, 1.8vw, 10px);
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.sponsored-card-copy > b {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  font-size: clamp(8px, 1.8vw, 10px);
-  font-weight: 650;
-  color: #f6dcff;
-}
-
-.sponsored-card-link:hover .sponsored-card-copy > b {
-  text-decoration: underline;
-}
-
-.partners-ad-preview {
-  width: min(240px, 100%);
-  margin: 22px 0;
-}
-
-.partners-ad-preview .sponsored-card {
-  aspect-ratio: 0.84;
-  border-radius: 12px;
-}
-
+.sponsored-card { background: #21113f; border: 1px solid #b354e35c; }
+.sponsored-card-link { position: absolute; inset: 0; display: block; color: #fff; overflow: hidden; border-radius: inherit; }
+.sponsored-card-link:focus-visible { outline: 3px solid #e4b6ff; outline-offset: -4px; }
+.sponsored-card-label { position: absolute; top: 7px; left: 7px; right: 7px; z-index: 2; width: fit-content; max-width: calc(100% - 14px); padding: 4px 6px; border: 1px solid #ffffff36; border-radius: 5px; background: #130923e8; color: #fff; font-size: clamp(7px, 1.5vw, 9px); font-weight: 750; letter-spacing: .3px; line-height: 1.3; }
+.sponsored-card-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sponsored-card-visual { position: absolute; inset: 0 0 20%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; background: radial-gradient(ellipse at 75% 5%, #dd38cb8c, transparent 65%), linear-gradient(145deg, #7321b8, #291346 75%); }
+.sponsored-card-visual > svg { position: relative; width: 30%; height: 30%; color: #fff3fc; filter: drop-shadow(0 5px 14px #d872ff42); }
+.sponsored-card-visual > small { position: relative; font-size: clamp(7px, 1.6vw, 10px); color: #f3d8ff; letter-spacing: 2px; font-weight: 700; }
+.sponsored-card-orbit { position: absolute; width: 65%; aspect-ratio: 1; border: 1px solid #ffc0f148; border-radius: 50%; box-shadow: 0 0 0 12px #ffffff05; }
+.sponsored-card-shade { position: absolute; inset: 30% 0 0; background: linear-gradient(transparent, #180b30ec 50%, #11091e); }
+.sponsored-card-copy { position: absolute; z-index: 1; inset: auto 9px 10px; display: grid; gap: 5px; }
+.sponsored-card-copy > small { color: #f0b4ff; font-size: clamp(8px, 1.9vw, 11px); font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sponsored-card-copy > strong { font-size: clamp(11px, 2.5vw, 16px); line-height: 1.18; letter-spacing: -.2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sponsored-card-copy > span { color: #e1d5eb; font-size: clamp(8px, 1.8vw, 10px); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sponsored-card-copy > b { display: flex; align-items: center; gap: 3px; font-size: clamp(8px, 1.8vw, 10px); font-weight: 650; color: #f6dcff; }
+.sponsored-card-link:hover .sponsored-card-copy > b { text-decoration: underline; }
+.partners-ad-preview { width: min(240px, 100%); margin: 22px 0; }
+.partners-ad-preview .sponsored-card { position: relative; isolation: isolate; overflow: hidden; aspect-ratio: .84; border-radius: 12px; }
 @media (max-width: 600px) {
-  .discovery-grid .sponsored-card-desc {
-    display: none;
-  }
-  .discovery-grid .sponsored-card-copy > strong {
-    font-size: 10px;
-  }
-  .discovery-grid .sponsored-card-copy > small {
-    font-size: 8px;
-  }
-  .discovery-grid .sponsored-card-copy > b {
-    font-size: 8px;
-  }
-  .discovery-grid .sponsored-card-label {
-    top: 5px;
-    left: 5px;
-    padding: 3px 4px;
-    font-size: 7px;
-    letter-spacing: 0;
-  }
-  .discovery-grid .sponsored-card-disclosure {
-    display: none;
-  }
+  .discovery-grid .sponsored-card-copy { inset-inline: 6px; bottom: 7px; gap: 3px; }
+  .discovery-grid .sponsored-card-copy > span { display: none; }
+  .discovery-grid .sponsored-card-copy > strong { font-size: 10px; line-height: 1.2; }
+  .discovery-grid .sponsored-card-copy > small { font-size: 8px; }
+  .discovery-grid .sponsored-card-copy > b { font-size: 8px; }
+  .discovery-grid .sponsored-card-label { top: 5px; left: 5px; padding: 3px 4px; font-size: 7px; letter-spacing: 0; }
+  .discovery-grid .sponsored-card-disclosure { display: none; }
 }

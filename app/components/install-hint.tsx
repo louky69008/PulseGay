@@ -24,7 +24,7 @@ export function InstallHint() {
       const next = selectAnnouncement(ANNOUNCEMENTS, dismissed, { installed });
       if (next) { shown.current = true; setAnnouncement(next); }
     }
-    const timer = window.setTimeout(show, 8000);
+    const timer = window.setTimeout(show, 1300);
     function reopen() {
       if (cancelled || document.querySelector("dialog[open]")) return;
       // Raccourci volontaire réservé à la boucle locale pour revoir le design.

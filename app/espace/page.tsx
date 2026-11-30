@@ -1,10 +1,8 @@
 import { env } from "cloudflare:workers";
-import { redirect } from "next/navigation";
-import { getChatGPTUser } from "../chatgpt-auth";
+import { requireChatGPTUser } from "../chatgpt-auth";
 import Pulse from "../pulse";
-import { canAccessOps, canAccessAdsAdmin } from "../../lib/ops-access";
-import { DesignerPersist } from "../components/designer-persist";
-import { designerPreviewUnlocked, isSiteDesigner } from "./owner";
+import { isModerator } from "../../lib/moderation";
+import { isSiteDesigner } from "./owner";
 import { previewData } from "./preview-data";
 import { isProfileRoom } from "../../lib/rooms";
 
@@ -19,51 +17,27 @@ export default async function Espace({
 }: {
   searchParams: Promise<{ onglet?: string | string[]; salon?: string | string[] }>;
 }) {
-  const { onglet: ongletRaw, salon: salonRaw } = await searchParams;
-  const onglet = Array.isArray(ongletRaw) ? ongletRaw[0] : ongletRaw;
-  const salon = Array.isArray(salonRaw) ? salonRaw[0] : salonRaw;
+  const { onglet, salon } = await searchParams;
   const initialRoom = isProfileRoom(salon) ? salon : "general";
-  const initialTab =
-    onglet === "after"
-      ? "discover"
-      : onglet === "decouvrir" || onglet === "profils" || isProfileRoom(salon)
-        ? "members"
-        : onglet === "profil"
-          ? "profile"
-          : "members";
+  const initialTab = onglet === "after" ? "discover" : onglet === "decouvrir" || onglet === "profils" || isProfileRoom(salon) ? "members" : onglet === "profil" ? "profile" : undefined;
   const destination = new URLSearchParams();
-  if (onglet) destination.set("onglet", onglet);
+  if (typeof onglet === "string") destination.set("onglet", onglet);
   if (isProfileRoom(salon)) destination.set("salon", salon);
-  const returnPath = `/espace${destination.size ? `?${destination}` : ""}`;
-
-  const user = await getChatGPTUser();
-  const unlocked = designerPreviewUnlocked(env);
-  const preview =
-    unlocked ||
-    (user ? isSiteDesigner(user.email, env.PULSEGAY_OWNER_EMAIL) : false);
-
-  if (!user && !preview) {
-    redirect(`/connexion?return_to=${encodeURIComponent(returnPath)}`);
-  }
-
-  const ops = user ? canAccessOps(user, env.PULSEGAY_MODERATOR_EMAIL) : false;
-  const ads = user ? canAccessAdsAdmin(user) : false;
+  const user = await requireChatGPTUser(`/espace${destination.size ? `?${destination}` : ""}`);
+  const preview = isSiteDesigner(user.email, env.PULSEGAY_OWNER_EMAIL);
   return (
     <>
-      <DesignerPersist active={preview} />
-      <div className="moderation-shortcut" style={{ display: "flex", gap: 12, justifyContent: "flex-end", flexWrap: "wrap" }}>
-        {preview ? (
-          <span style={{ opacity: 0.75 }}>Mode aperçu concepteur · données fictives</span>
-        ) : null}
-        <a href="/aide">Aide & support</a>
-        {ops && <a href="/administration">Centre ops</a>}
-        {ads && <a href="/administration/publicites">Publicités</a>}
-      </div>
+      {isModerator(user.email, env.PULSEGAY_MODERATOR_EMAIL) && (
+        <div className="moderation-shortcut">
+          <a href="/administration">Modération</a>
+        </div>
+      )}
+      {user.role === "admin" && <div className="moderation-shortcut"><a href="/administration/publicites">Gérer les publicités</a></div>}
       <Pulse
         initialTab={initialTab}
         initialRoom={initialRoom}
         previewFixture={preview ? previewData : undefined}
-        accountEmail={preview ? "concepteur@pulsegay.local" : user!.email}
+        accountEmail={preview ? "demo@example.test" : user.email}
       />
     </>
   );
