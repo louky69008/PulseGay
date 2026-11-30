@@ -175,16 +175,16 @@ export default async function Home() {
           <div className="hero-copy">
             <p className="hero-accueil-label">Accueil</p>
             <div className="hero-salons-block">
-              <p className="hero-salons-title">les salons :</p>
+              <p className="hero-salons-title">les salons ?</p>
               <ul className="hero-salons-list">
                 <li>
                   <a href={salonEntry("general")} target="_top">
-                    Général Gay Bi
+                    Général GAY BI
                   </a>
                 </li>
                 <li>
                   <a href={salonEntry("trans-trav")} target="_top">
-                    Trans Trav
+                    TRANS + TRAV
                   </a>
                 </li>
                 <li>
