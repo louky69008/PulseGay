@@ -470,9 +470,16 @@ export function Discovery({
               <div className="discovery-card-meta">
                 <p className="discovery-card-loc">
                   <MapPin size={11} aria-hidden="true" />
-                  <span>{member.city || "Ville non indiquée"}</span>
+                  <span>
+                    {member.district?.trim() ||
+                      member.city ||
+                      "Ville non indiquée"}
+                  </span>
                   {formatDistance(member.distance) ? (
-                    <span className="discovery-card-distance"> · {formatDistance(member.distance)}</span>
+                    <span className="discovery-card-distance">
+                      {" "}
+                      · {formatDistance(member.distance)}
+                    </span>
                   ) : null}
                 </p>
                 <p className="discovery-card-name">
