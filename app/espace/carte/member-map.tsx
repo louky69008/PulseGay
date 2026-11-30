@@ -308,13 +308,22 @@ export function MemberMap({ previewData, fromProfile = false }: { previewData?: 
             if (!event.target.value) setCity("");
           }}
         />
+        <button
+          type="button"
+          className="pulse-map-search-filter"
+          aria-label="Filtres / liste"
+          aria-pressed={view === "list"}
+          onClick={() => setView((current) => (current === "map" ? "list" : "map"))}
+        >
+          <SlidersHorizontal size={18} />
+        </button>
       </form>
       {view === "map" && data && <MapView members={members} own={data.own} city={city} />}
       {view === "list" && members.length > 0 && (
         <ul className="pulse-map-list">
           {members.map((member) => (
             <li key={member.id}>
-              <span className="pulse-map-avatar">
+              <span className={`pulse-map-avatar${member.online ? " is-online" : ""}`}>
                 {member.photoOffset ? (
                   <span className="pulse-map-example-photo"
                     style={{ backgroundImage: `url("${member.photo}")`, backgroundPosition: member.photoOffset }} />
@@ -333,15 +342,10 @@ export function MemberMap({ previewData, fromProfile = false }: { previewData?: 
           {city ? "Aucune position partagée pour cette ville." : "Aucun autre membre n’a partagé sa position."}
         </p>
       )}
-      {view === "map" && members.length > 0 && (
-        <button type="button" className="pulse-map-count" onClick={() => setView("list")}>
-          Voir la liste des membres ({members.length})
-        </button>
-      )}
       <section className="pulse-map-sharing">
         <button type="button" className="pulse-map-settings" aria-expanded={settings}
           onClick={() => setSettings((open) => !open)}>
-          <SlidersHorizontal size={18} /> Ma position
+          <MapPin size={18} /> Ma position
           <span>{!data ? "…" : data.own ? precision[data.own.mode] : "Masquée"}</span>
         </button>
         {settings && (
