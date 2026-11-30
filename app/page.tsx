@@ -163,19 +163,22 @@ export default async function Home() {
       </header>
 
       <section className="hero wrap" aria-labelledby="hero-title">
+        <div className="hero-bands" aria-hidden="true">
+          <span className="hero-band hero-band--pulse" />
+          <span className="hero-band hero-band--trav" />
+          <span className="hero-band hero-band--trans" />
+        </div>
         <div className="hero-copy">
-          <p className="eyebrow">
-            <span className="eyebrow-spark" aria-hidden="true">
-              ✦
-            </span>{" "}
-            Communauté gay et bi · 18+
-          </p>
+          <p className="eyebrow hero-accueil-label">Accueil</p>
           <h1 id="hero-title">
             Pulse<span>Gay</span>
           </h1>
           <p className="hero-lede">
             Salons thématiques, profils et After d’After — entre mecs, à ton
             rythme.
+          </p>
+          <p className="hero-community">
+            Une communauté gay, bi, bienveillante.
           </p>
           <div className="hero-actions">
             <a
@@ -205,11 +208,6 @@ export default async function Home() {
           role="img"
           aria-label="Deux hommes, ambiance PulseGay"
         >
-          <div className="hero-bands" aria-hidden="true">
-            <span className="hero-band hero-band--pompeurs" />
-            <span className="hero-band hero-band--trav" />
-            <span className="hero-band hero-band--trans" />
-          </div>
           <div className="hero-photo" />
         </div>
       </section>
