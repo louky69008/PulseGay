@@ -38,6 +38,7 @@ import { subscriptionRights, type SubscriptionRights } from "../lib/subscription
 import { HOUSE_AD, type Advertisement } from "../lib/advertisements";
 import { AFTER_LISTING_KINDS, type ProfileRoom, type ThemedRoom } from "../lib/rooms";
 import { RoomNavigation } from "./components/room-navigation";
+import { LocationShare, type SharedCoords } from "./components/location-share";
 import { previewMembersForRoom } from "./espace/preview-data";
 import type {
   Account,
