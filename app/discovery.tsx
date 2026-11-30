@@ -29,6 +29,8 @@ export type DiscoveryMember = {
   pseudo: string;
   bio: string | null;
   city: string | null;
+  /** Quartier / arrondissement affiché sur la card (ex. Lyon 8e). */
+  district?: string | null;
   age: number | null;
   photo?: string | null;
   photoOffset?: string;
