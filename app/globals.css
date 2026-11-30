@@ -156,10 +156,58 @@ button {
   border-radius: 27px;
   box-shadow: 0 13px 55px #38326e0a;
   isolation: isolate;
+  overflow: hidden;
+}
+/* LOCK Accueil — bande gauche 3 couleurs */
+.hero-band--left {
+  position: absolute;
+  top: -6%;
+  left: -4%;
+  width: min(42%, 380px);
+  z-index: 1;
+  pointer-events: none;
+}
+.hero-band--left img {
+  width: 100%;
+  height: auto;
+  display: block;
+  mix-blend-mode: multiply;
+  opacity: 0.95;
+}
+/* LOCK Accueil — bande droite */
+.hero-band--right {
+  position: absolute;
+  top: 8%;
+  right: -2%;
+  bottom: 6%;
+  width: 10px;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    #f6d38a 0%,
+    #ff4fd8 42%,
+    #7c3aed 78%,
+    #22d3ee 100%
+  );
+  box-shadow:
+    0 0 18px #e708ce66,
+    0 0 36px #7c3aed44;
 }
 .hero-copy {
   padding: 44px 0 44px 44px;
   z-index: 2;
+}
+/* LOCK Accueil — petite bande Afterline sous titre */
+.hero-title-band {
+  display: block;
+  width: min(100%, 320px);
+  height: 14px;
+  object-fit: cover;
+  object-position: center;
+  margin: -6px 0 18px;
+  border-radius: 999px;
 }
 .eyebrow {
   font-size: 11px;
