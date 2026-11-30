@@ -162,8 +162,29 @@ export default async function Home() {
         </div>
       </header>
 
-      <section className="hero wrap" aria-labelledby="hero-title">
+      <section
+        className="hero hero--neon-v3 wrap liquid-glass liquid-glass--round liquid-glass--dark"
+        aria-labelledby="hero-title"
+      >
+        {/* Assets exacts Neon Orbital V3 — pas de réinterprétation */}
+        <div className="hero-v3-bg" aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            className="hero-v3-full"
+            src="/accueil/neon-orbital-v3-full.jpg"
+            alt=""
+            width={1280}
+            height={720}
+          />
+        </div>
         <div className="hero-copy">
+          <p className="brand hero-v3-brand" aria-hidden="false">
+            <span className="brand-symbol">♥</span>
+            <span>
+              Pulse<span>Gay</span>
+              <small>Meet · Chill · Belong</small>
+            </span>
+          </p>
           <p className="eyebrow">
             <span className="eyebrow-spark" aria-hidden="true">
               ✦
@@ -187,7 +208,7 @@ export default async function Home() {
               <span aria-hidden="true">→</span>
             </a>
             <a
-              className="button button-outline button-large"
+              className="button button-outline button-large liquid-glass liquid-glass--pill liquid-glass--dark"
               href={entry}
               target="_top"
             >
@@ -203,13 +224,16 @@ export default async function Home() {
         <div
           className="hero-art"
           role="img"
-          aria-label="Ambiance de sortie nocturne, lumière rose et violette"
+          aria-label="Neon Orbital V3 — mockup téléphone PulseGay"
         >
-          <div className="hero-photo" />
-          <div className="photo-glow" />
-          <span className="art-stamp" aria-hidden="true">
-            PulseGay ♡
-          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            className="hero-v3-phone"
+            src="/accueil/neon-orbital-v3-phone.jpg"
+            alt=""
+            width={560}
+            height={640}
+          />
         </div>
       </section>
 
