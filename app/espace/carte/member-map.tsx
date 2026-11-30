@@ -122,8 +122,12 @@ function MapView({ members, own, city }: { members: Member[]; own: Position | nu
     }
     if (own) {
       leaflet.circleMarker([own.latitude, own.longitude], {
-        radius: 8, color: "#fff", weight: 2, fillColor: "#d31bfc", fillOpacity: 1,
-      }).bindPopup("Ta position partagée").addTo(markers);
+        radius: 9,
+        color: "#fff",
+        weight: 2,
+        fillColor: "#3b82f6",
+        fillOpacity: 1,
+      }).bindPopup("Ta position").addTo(markers);
     }
     if ((lastCity.current !== city && members.length) || (lastCity.current === null && own)) {
       const points: LatLngTuple[] = members.map(({ latitude, longitude }) => [latitude, longitude]);
