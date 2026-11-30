@@ -1356,7 +1356,7 @@ export async function handlePulse(
         const messageId = value(data, "messageId", "Le message", 100, 1);
         await match(matchId);
         if (!rights.unsend)
-          fail(403, "L’annulation d’un envoi nécessite l’abonnement Sans Limite.");
+          fail(403, "L’annulation d’un envoi nécessite l’abonnement Libre.");
         const cutoff = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
         const result = await query(
           "DELETE FROM match_messages WHERE id=?1 AND sender_id=?2 AND created_at>=?3 AND recipient_id=?4",
@@ -1372,7 +1372,7 @@ export async function handlePulse(
         const matchId = value(data, "id", "La discussion", 100, 1);
         await match(matchId);
         if (!rights.translate)
-          fail(403, "La traduction nécessite l’abonnement Sans Limite.");
+          fail(403, "La traduction nécessite l’abonnement Libre.");
         const text = value(data, "text", "Le message", 2000, 1);
         const translation = await translateMessage(
           `Traduis le texte suivant en français, réponds uniquement avec la traduction, sans explication ni ponctuation d’en-tête :\n${text}`,
