@@ -257,33 +257,58 @@ export function MemberMap({ previewData, fromProfile = false }: { previewData?: 
 
   return (
     <main className="pulse-map-page">
-      <a className="pulse-map-back" href={fromProfile ? "/espace?onglet=profil" : "/espace?onglet=decouvrir"}>
-        <ArrowLeft size={17} /> {fromProfile ? "Mon profil" : "Découvrir"}
-      </a>
-      <header className="pulse-map-heading">
-        <h1>À proximité</h1>
-        {!previewData && <button type="button" aria-label="Actualiser les positions" onClick={() => void refresh()}>
-          <RotateCw size={19} />
-        </button>}
+      <header className="pulse-map-topbar">
+        <a
+          className="pulse-map-back"
+          href={fromProfile ? "/espace?onglet=profil" : "/espace?onglet=profils"}
+          aria-label={fromProfile ? "Retour profil" : "Retour découverte"}
+        >
+          <ArrowLeft size={18} />
+        </a>
+        <h1>Carte</h1>
+        <div className="pulse-map-topbar-actions">
+          {!previewData && (
+            <button
+              type="button"
+              aria-label="Actualiser les positions"
+              onClick={() => void refresh()}
+            >
+              <RotateCw size={18} />
+            </button>
+          )}
+          <button
+            type="button"
+            className="pulse-map-filters"
+            aria-label="Filtres"
+            aria-pressed={view === "list"}
+            onClick={() => setView((current) => (current === "map" ? "list" : "map"))}
+          >
+            <SlidersHorizontal size={18} />
+          </button>
+        </div>
       </header>
-      {previewData && <p className="pulse-map-feedback">Aperçu concepteur · Positions fictives</p>}
-      <form className="pulse-map-search" onSubmit={(event) => {
-        event.preventDefault();
-        setCity(normalizeCity(query));
-      }}>
+      {previewData && (
+        <p className="pulse-map-feedback">Aperçu concepteur · Positions fictives</p>
+      )}
+      <form
+        className="pulse-map-search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setCity(normalizeCity(query));
+        }}
+      >
         <Search size={18} aria-hidden="true" />
-        <input type="search" aria-label="Rechercher une ville parmi les profils"
-          placeholder="Rechercher une ville" value={query}
+        <input
+          type="search"
+          aria-label="Rechercher une ville parmi les profils"
+          placeholder="Rechercher une ville"
+          value={query}
           onChange={(event) => {
             setQuery(event.target.value);
             if (!event.target.value) setCity("");
-          }} />
-        <button type="submit">Rechercher</button>
+          }}
+        />
       </form>
-      <div className="pulse-map-switch" aria-label="Affichage des membres">
-        <button type="button" aria-pressed={view === "map"} onClick={() => setView("map")}>Carte</button>
-        <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>Liste</button>
-      </div>
       {view === "map" && data && <MapView members={members} own={data.own} city={city} />}
       {view === "list" && members.length > 0 && (
         <ul className="pulse-map-list">
