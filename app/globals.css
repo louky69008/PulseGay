@@ -176,17 +176,18 @@ button {
 .hero-brand-center {
   position: relative;
   z-index: 2;
-  margin: 6px auto 10px;
+  margin: 4px auto 14px;
   text-align: center;
-  font-size: clamp(42px, 6vw, 72px);
+  font-size: clamp(44px, 6.2vw, 76px);
   line-height: 0.95;
   letter-spacing: -0.04em;
   font-weight: 900;
-  color: #d6a4ff;
+  color: #e9d5ff;
   text-shadow:
-    0 0 8px #c026ff,
-    0 0 22px #a855f7,
-    0 0 48px #7c3aed88;
+    0 0 6px #f0abfc,
+    0 0 14px #c026ff,
+    0 0 32px #a855f7,
+    0 0 64px #7c3aed99;
 }
 .hero-body {
   position: relative;
