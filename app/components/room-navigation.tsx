@@ -279,9 +279,10 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
   useEffect(() => {
     if (variant !== "bottom") return;
     const nav = navRef.current;
-    const feMap = feMapRef.current;
-    const feDisp = feDispRef.current;
-    if (!nav || !feMap || !feDisp) return;
+    if (!nav) return;
+    const feMap = nav.querySelector("#salon-banner-lg-map") as SVGFEImageElement | null;
+    const feDisp = nav.querySelector("#salon-banner-lg-disp") as SVGFEDisplacementMapElement | null;
+    if (!feMap || !feDisp) return;
 
     const reduceTransparency = window.matchMedia("(prefers-reduced-transparency: reduce)").matches;
     const chromium = isChromium() && !reduceTransparency;
@@ -296,7 +297,7 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
 
     const syncMap = () => {
       const rect = nav.getBoundingClientRect();
-      const w = Math.max(2, Math.round(rect.width * (window.devicePixelRatio > 1.5 ? 1 : 1)));
+      const w = Math.max(2, Math.round(rect.width));
       const h = Math.max(2, Math.round(rect.height));
       const radius = Math.min(w, h) / 2;
       const bezel = Math.max(10, Math.round(Math.min(w, h) * 0.24));
