@@ -129,14 +129,14 @@ export default async function Home() {
           role="img"
           aria-label="Téléphone PulseGay — Neon Orbital"
         >
-          {/* Une seule photo Accueil : téléphone Neon Orbital */}
+          {/* Une seule photo Accueil */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             className="hero-phone-only"
-            src="/accueil/neon-orbital-v3-phone.jpg"
+            src="/accueil/hero-unique.png"
             alt=""
-            width={560}
-            height={640}
+            width={1206}
+            height={2622}
           />
         </div>
       </section>
