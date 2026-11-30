@@ -231,32 +231,8 @@ export default async function Home() {
         </div>
       </section>
 
-      <section className="section wrap" id="salons">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">SALONS</p>
-            <h2>
-              Plusieurs ambiances. <span>Une connexion claire.</span>
-            </h2>
-          </div>
-          <p>
-            PulseGay réunit plusieurs salons : le général Pulse Gay / Bi, Trans,
-            Trav, Pompeurs (Les suceurs) et After d’After. Tu choisis où tu
-            apparais — et tu restes visible seulement là.
-          </p>
-        </div>
-        <div className="home-salon-pitch">
-          <p>
-            <strong>En Gratuit, un salon à la fois.</strong> Dès que tu te
-            connectes à un salon, tu es déconnecté des autres. Simple, net, sans
-            profil fantôme ailleurs.
-          </p>
-          <p>
-            <strong>Envie d’être partout ?</strong> L’option payante multi-salons
-            (Essentiel / Libre) te laisse rester visible dans plusieurs salons en
-            même temps.
-          </p>
-        </div>
+      <section className="section wrap home-salons-band" id="salons">
+        <p className="home-salons-band-label">Salons</p>
         <div className="format-grid home-salon-grid">
           {HOME_SALONS.map((tile) => (
             <article className="format-card home-salon-card" key={tile.id}>
@@ -265,11 +241,13 @@ export default async function Home() {
                 className="home-salon-thumb"
                 src={tile.image}
                 alt=""
-                width={56}
-                height={56}
+                width={40}
+                height={40}
               />
-              <h3>{tile.label}</h3>
-              <p>{tile.sub}</p>
+              <div className="home-salon-copy">
+                <h3>{tile.label}</h3>
+                <p>{tile.sub}</p>
+              </div>
               <a href={salonEntry(tile.id)} target="_top">
                 Entrer <span aria-hidden="true">→</span>
               </a>
