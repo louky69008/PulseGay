@@ -166,78 +166,33 @@ export default async function Home() {
         className="hero hero--neon-v3 wrap"
         aria-labelledby="hero-title"
       >
-        {/* Neon Orbital V3 — bande 3 couleurs à gauche (asset dédié, sans texte maquette) */}
-        <div className="hero-v3-bands" aria-hidden="true">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/accueil/neon-orbital-v3-bands.jpg"
-            alt=""
-            width={480}
-            height={300}
-          />
-        </div>
-        <div className="hero-copy">
-          <p className="brand hero-v3-brand">
-            <span className="brand-symbol">♥</span>
-            <span>
-              Pulse<span>Gay</span>
-              <small>Meet · Chill · Belong</small>
-            </span>
-          </p>
-          <p className="eyebrow">
-            <span className="eyebrow-spark" aria-hidden="true">
-              ✦
-            </span>{" "}
-            Communauté gay et bi · 18+
-          </p>
-          <h1 id="hero-title">
-            Meet · Chill · <span>Belong</span>
-          </h1>
-          <p className="hero-lede">
-            Salons thématiques, profils et After d’After — entre mecs, à ton
-            rythme.
-          </p>
-          <div className="hero-actions">
-            <a
-              className="button button-gradient button-large"
-              href={designer ? entry : "/inscription"}
-              target="_top"
-            >
-              {designer ? "Ouvrir l’aperçu" : "Créer un compte"}{" "}
-              <span aria-hidden="true">→</span>
-            </a>
-            <a
-              className="button button-outline button-large"
-              href={entry}
-              target="_top"
-            >
-              {designer ? "Espace" : "Se connecter"}
-            </a>
-          </div>
-          <p className="hero-note">
-            {designer
-              ? "Aperçu concepteur · données fictives."
-              : "18+ · inscription gratuite · paiement Stripe optionnel."}
-          </p>
-          <ul className="hero-v3-trust">
-            <li>Profils vérifiés</li>
-            <li>Vie privée d’abord</li>
-            <li>Salons curatés</li>
-          </ul>
-        </div>
-        <div
-          className="hero-art"
-          role="img"
-          aria-label="Neon Orbital V3 — mockup téléphone PulseGay"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            className="hero-v3-phone"
-            src="/accueil/neon-orbital-v3-phone.jpg"
-            alt=""
-            width={560}
-            height={640}
-          />
+        <h1 id="hero-title" className="visually-hidden">
+          PulseGay
+        </h1>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          className="hero-v3-shot"
+          src="/accueil/neon-orbital-v3.jpg"
+          alt=""
+          width={1280}
+          height={720}
+        />
+        <div className="hero-actions hero-v3-cta">
+          <a
+            className="button button-gradient button-large"
+            href={designer ? entry : "/inscription"}
+            target="_top"
+          >
+            {designer ? "Ouvrir l’aperçu" : "Créer un compte"}{" "}
+            <span aria-hidden="true">→</span>
+          </a>
+          <a
+            className="button button-outline button-large"
+            href={entry}
+            target="_top"
+          >
+            {designer ? "Espace" : "Se connecter"}
+          </a>
         </div>
       </section>
 
