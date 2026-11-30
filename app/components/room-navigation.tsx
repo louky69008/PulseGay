@@ -7,6 +7,7 @@ import {
   useRef,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { Home } from "lucide-react";
 import type { ProfileRoom } from "../../lib/rooms";
 import "./room-navigation.css";
 
