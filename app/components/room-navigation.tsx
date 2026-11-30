@@ -90,8 +90,9 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
   const raf = useRef(0);
   const reduceMotion = useRef(false);
   const compactRef = useRef(false);
+  const paintFrameRef = useRef<() => void>(() => {});
 
-  const paintFrame = useCallback(() => {
+  paintFrameRef.current = () => {
     raf.current = 0;
     const nav = navRef.current;
     if (!nav) return;
@@ -109,21 +110,25 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
     nav.style.setProperty("--lg-active", String(L.active));
     nav.classList.toggle("is-lensing", L.active > 0.08);
 
-    let moving = Math.abs(L.tx - L.x) > SETTLE || Math.abs(L.ty - L.y) > SETTLE || Math.abs(L.tActive - L.active) > SETTLE;
+    let moving =
+      Math.abs(L.tx - L.x) > SETTLE ||
+      Math.abs(L.ty - L.y) > SETTLE ||
+      Math.abs(L.tActive - L.active) > SETTLE;
 
     for (let i = 0; i < SALON_TILES.length; i++) {
       const cur = scales.current[i] ?? BASE;
       const next = cur + ((targetScales.current[i] ?? BASE) - cur) * sEase;
       scales.current[i] = next;
-      const li = itemRefs.current[i];
-      if (li) li.style.setProperty("--dock-scale", String(next));
+      itemRefs.current[i]?.style.setProperty("--dock-scale", String(next));
       if (Math.abs((targetScales.current[i] ?? BASE) - next) > SETTLE) moving = true;
     }
 
     if (moving && !reduceMotion.current) {
-      raf.current = requestAnimationFrame(paintFrame);
-    } else if (moving && reduceMotion.current) {
-      // Snap already applied with ease=1; ensure finals.
+      raf.current = requestAnimationFrame(() => paintFrameRef.current());
+      return;
+    }
+
+    if (moving && reduceMotion.current) {
       L.x = L.tx;
       L.y = L.ty;
       L.active = L.tActive;
@@ -135,12 +140,12 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
         itemRefs.current[i]?.style.setProperty("--dock-scale", String(scales.current[i]));
       }
     }
-  }, []);
+  };
 
   const schedule = useCallback(() => {
     if (raf.current) return;
-    raf.current = requestAnimationFrame(paintFrame);
-  }, [paintFrame]);
+    raf.current = requestAnimationFrame(() => paintFrameRef.current());
+  }, []);
 
   const syncSelectionPill = useCallback(() => {
     const list = listRef.current;
