@@ -1565,6 +1565,13 @@ button {
     background-position: center 42%;
     transform: rotate(6deg);
   }
+  .hero-band {
+    width: 120%;
+    height: 28%;
+  }
+  .hero-art {
+    border-radius: 22px 22px 0 0;
+  }
   .art-stamp {
     font-size: 27px;
     right: 26px;
