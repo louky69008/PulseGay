@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../../chatgpt-auth";
 import { suggestProfileTags } from "../../../../lib/ai";
+import { mediaAccount } from "../../../../lib/media-access";
+import type { Database } from "../../../../lib/pulse";
 
 export const dynamic = "force-dynamic";
 
@@ -16,9 +18,15 @@ async function endpoint(request: Request) {
       { status: 503, headers: responseHeaders },
     );
   }
+  if (request.headers.get("origin") !== new URL(request.url).origin) {
+    return Response.json({ error: "Origine refusée." }, { status: 403, headers: responseHeaders });
+  }
   const user = await getChatGPTUser();
   if (!user) {
     return Response.json({ error: "Connecte-toi à PulseGay pour continuer." }, { status: 401, headers: responseHeaders });
+  }
+  if (!await mediaAccount(env.DB as unknown as Database, user.userId)) {
+    return Response.json({ error: "Profil adulte requis." }, { status: 403, headers: responseHeaders });
   }
 
   let body: Record<string, unknown>;
@@ -44,4 +52,3 @@ async function endpoint(request: Request) {
 }
 
 export const POST = endpoint;
-path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/app/api/ai/suggest-tags/route.ts"

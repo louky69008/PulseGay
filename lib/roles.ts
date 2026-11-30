@@ -15,4 +15,3 @@ export function canModerate(role: string | null | undefined): boolean {
 export function canAdministrate(role: string | null | undefined): boolean {
   return isAdmin(role);
 }
-path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/lib/roles.ts"

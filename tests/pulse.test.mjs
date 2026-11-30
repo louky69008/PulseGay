@@ -766,19 +766,16 @@ test("le profil étendu respecte la visibilité, les vues et le mode incognito",
   assert.equal(reverse.viewedMe, false); // Gratuit ne voit pas ses visiteurs.
 });
 
-test("Gratuit et Essentiel limitent à un message par discussion, Libre permet de continuer", async () => {
+test("chat texte illimité dès le Gratuit", async () => {
   const call = fixture();
   for (const [id, name] of [["a", "Alpha"], ["b", "Bravo"]])
     await call(id, profile(name));
   await call("a", { action: "like", id: "b", liked: true });
   await call("b", { action: "like", id: "a", liked: true });
   assert.equal((await call("a", { action: "send-match", id: "b", body: "Salut" }))[0], 200);
-  assert.equal((await call("a", { action: "send-match", id: "b", body: "Encore gratuit" }))[0], 403);
+  assert.equal((await call("a", { action: "send-match", id: "b", body: "Encore gratuit" }))[0], 200);
   await setTier(call, "a", "plus");
-  assert.equal((await call("a", { action: "send-match", id: "b", body: "Salut" }))[0], 403);
-  assert.equal((await call("a", { action: "send-match", id: "b", body: "Encore" }))[0], 403);
-  await setTier(call, "a", "gold");
-  assert.equal((await call("a", { action: "send-match", id: "b", body: "Encore" }))[0], 200);
+  assert.equal((await call("a", { action: "send-match", id: "b", body: "Essentiel aussi" }))[0], 200);
 });
 
 test("les accusés de lecture sont annoncés uniquement dans les offres payantes", () => {
@@ -915,20 +912,15 @@ test("la traduction nécessite l’abonnement Sans Limite", async () => {
   assert.equal(status, 200);
 });
 
-test("la découverte est limitée à 50 profils pour le Gratuit et à 200 pour l’Essentiel", async () => {
+test("la découverte n’est plus plafonnée en Gratuit", async () => {
   const call = fixture();
   await call("a", profile("Alpha"));
   for (let i = 0; i < 60; i++) {
     await call(`m${i}`, profile(`Membre ${i}`));
   }
-  const freeMembers = (await call("a"))[1].members;
-  assert.equal(freeMembers.length, 50);
+  assert.equal((await call("a"))[1].members.length, 60);
   await setTier(call, "a", "plus");
-  const plusMembers = (await call("a"))[1].members;
-  assert.equal(plusMembers.length, 60);
-  await setTier(call, "a", "gold");
-  const goldMembers = (await call("a"))[1].members;
-  assert.equal(goldMembers.length, 60);
+  assert.equal((await call("a"))[1].members.length, 60);
 });
 
 test("le score de goût reconnaît la compatibilité sexuelle, les tribus communes, les intérêts et le chat", () => {

@@ -57,4 +57,3 @@ export async function requireApproved(db: Database, key: string): Promise<string
   }
   return setting.value;
 }
-path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/lib/commercial.ts"

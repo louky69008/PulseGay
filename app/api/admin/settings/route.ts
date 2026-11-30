@@ -32,6 +32,9 @@ async function endpoint(request: Request) {
   }
 
   if (request.method === "POST") {
+    if (request.headers.get("origin") !== new URL(request.url).origin) {
+      return Response.json({ error: "Origine refusée." }, { status: 403, headers: responseHeaders });
+    }
     let body: Record<string, unknown>;
     try {
       body = await request.json();
@@ -58,4 +61,3 @@ async function endpoint(request: Request) {
 
 export const GET = endpoint;
 export const POST = endpoint;
-path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/app/api/admin/settings/route.ts"

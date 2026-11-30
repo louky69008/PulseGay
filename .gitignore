@@ -43,3 +43,21 @@ yarn-error.log*
 
 # OS metadata
 .DS_Store
+
+# Local process leftovers
+server.log
+server.pid
+*.log
+*.pid
+
+# Extra key material
+*.key
+
+# Local databases / user data (belt and suspenders; .wrangler already ignored)
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+
+# Large archives
+*.zip

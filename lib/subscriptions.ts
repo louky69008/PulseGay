@@ -14,16 +14,20 @@ export function subscriptionRights(account: SubscriptionAccount | null | undefin
   const admin = account?.role === "admin";
   const paid = admin || tier === "plus" || tier === "gold";
   const unlimited = admin || tier === "gold";
+  // Modèle type pompeurs.com : le Gratuit reste pleinement utilisable
+  // (découverte + chat). Le payant débloque filtres, discrétion, médias riches.
   return {
     tier, paid, unlimited,
     showAdvertisements: !paid,
-    discoveryLimit: unlimited ? null : tier === "plus" ? 200 : 50,
+    discoveryLimit: null,
     ephemeralLimit: unlimited ? null : tier === "plus" ? 5 : 2,
-    textLimit: unlimited ? null : 1,
+    textLimit: null,
     readReceipts: paid, profileViews: paid, incognito: paid,
     advancedFilters: paid,
     privateAlbums: paid, fullProfile: paid, savedPhrases: paid, voice: paid,
     typing: unlimited, translate: unlimited, unsend: unlimited,
+    /** Gratuit = 1 salon thématique. Payant = plusieurs à la fois. */
+    multiRooms: paid,
   };
 }
 

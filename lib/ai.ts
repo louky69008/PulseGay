@@ -77,4 +77,3 @@ export async function isAvailable(): Promise<boolean> {
   const keys = await getGeminiKeys();
   return keys.length > 0;
 }
-path: "/Volumes/AI_SSD/Projects/site PulseGay/PulseGay/lib/ai.ts"

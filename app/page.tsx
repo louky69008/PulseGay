@@ -1,6 +1,26 @@
-import { chatGPTSignInPath, getChatGPTUser } from "./chatgpt-auth";
+import type { Metadata } from "next";
+import { getChatGPTUser } from "./chatgpt-auth";
 import { env } from "cloudflare:workers";
-import { isSiteDesigner } from "./espace/owner";
+import { designerPreviewUnlocked, isSiteDesigner } from "./espace/owner";
+import {
+  SITE_DEFAULT_DESCRIPTION,
+  SITE_NAME,
+  SITE_TAGLINE,
+  absoluteUrl,
+  siteUrl,
+} from "../lib/seo";
+import { formatEuro, offersForTier, TIER_LABEL } from "../lib/pricing";
+
+export const metadata: Metadata = {
+  title: { absolute: `${SITE_NAME} — ${SITE_TAGLINE}` },
+  description: SITE_DEFAULT_DESCRIPTION,
+  alternates: { canonical: "/" },
+  openGraph: {
+    title: `${SITE_NAME} — ${SITE_TAGLINE}`,
+    description: SITE_DEFAULT_DESCRIPTION,
+    url: absoluteUrl("/"),
+  },
+};
 
 const formats = [
   {
@@ -27,14 +47,72 @@ const formats = [
 
 export default async function Home() {
   const user = await getChatGPTUser();
-  const designer = isSiteDesigner(user?.email, env.PULSEGAY_OWNER_EMAIL);
-  const entry = user ? "/espace" : "/connexion";
+  const designer =
+    designerPreviewUnlocked(env) ||
+    isSiteDesigner(user?.email, env.PULSEGAY_OWNER_EMAIL);
   const discoveryPath = "/espace?onglet=decouvrir";
-  const discoveryEntry = user
-    ? discoveryPath
-    : "/connexion";
+  const entry = user || designer ? "/espace" : "/connexion";
+  const discoveryEntry = user || designer ? discoveryPath : "/connexion";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        name: SITE_NAME,
+        url: siteUrl(),
+        logo: absoluteUrl("/pulse-512.png"),
+        description: SITE_DEFAULT_DESCRIPTION,
+        email: "bykenzo@hotmail.fr",
+        areaServed: "FR",
+        audience: {
+          "@type": "PeopleAudience",
+          suggestedMinAge: 18,
+        },
+      },
+      {
+        "@type": "WebSite",
+        name: SITE_NAME,
+        url: siteUrl(),
+        description: SITE_DEFAULT_DESCRIPTION,
+        inLanguage: "fr-FR",
+      },
+      {
+        "@type": "FAQPage",
+        mainEntity: [
+          {
+            "@type": "Question",
+            name: "À qui s’adresse PulseGay ?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: "Aux hommes gays et bis majeurs qui souhaitent partager des sorties et moments conviviaux en groupe.",
+            },
+          },
+          {
+            "@type": "Question",
+            name: "Comment rejoindre une soirée After d’After ?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: "Connecte-toi, complète ton profil puis envoie une demande à l’hôte. Il peut l’accepter ou la refuser.",
+            },
+          },
+          {
+            "@type": "Question",
+            name: "Quand l’adresse est-elle visible ?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: "L’adresse privée est affichée aux participants acceptés uniquement.",
+            },
+          },
+        ],
+      },
+    ],
+  };
   return (
     <main className="site-shell" id="accueil">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
       <header className="site-header wrap">
         <a className="brand" href="#accueil">
           <span className="brand-symbol">♥</span>
@@ -47,6 +125,8 @@ export default async function Home() {
           <a className="active" href="#accueil">
             Accueil
           </a>
+          <a href="/after-d-after">After d’After</a>
+          <a href="/salons">Salons</a>
           <a href={discoveryEntry} target="_top">
             Découvrir
           </a>
@@ -115,7 +195,7 @@ export default async function Home() {
               href={discoveryEntry}
               target="_top"
             >
-              Découvrir l’app
+              Se connecter
             </a>
           </div>
           <p className="hero-note">
@@ -236,18 +316,18 @@ export default async function Home() {
             </h2>
           </div>
           <p>
-            Au lancement, Essentiel et Libre sont offerts. Les prix barrés sont
-            les tarifs prévus : ils reviendront par paliers, jusqu’au plein tarif.
+            Le Gratuit laisse découvrir et discuter sans plafond. Essentiel et
+            Libre ajoutent filtres, discrétion et médias riches — paiement via Stripe.
           </p>
         </div>
         <div className="free-card">
           <div>
             <span className="free-tag">POUR COMMENCER</span>
             <h3>Gratuit</h3>
-            <p>Découvre les salons et les annonces After d’After disponibles.</p>
+            <p>Profils, messages, chills et After d’After : utilisable tout de suite.</p>
             <ul className="plan-features">
-              <li>50 profils maximum, actifs puis connexions récentes</li>
-              <li>Sans sélection En ligne, Connexion récente ou Âge</li>
+              <li>Profils illimités à découvrir</li>
+              <li>Messages texte illimités après match</li>
               <li>Publicités partenaires clairement identifiées</li>
               <li>Photos éphémères : 2 par jour (disparaissent 10 s après envoi)</li>
             </ul>
@@ -257,39 +337,37 @@ export default async function Home() {
           </a>
         </div>
         <div className="price-grid">
-          {[
-            {
-              name: "Essentiel",
-              description: "Plus de profils à découvrir, sans publicité.",
-              features: [
-                "Profils complets : tribus, corps, santé, voyages",
-                "Jusqu’à 200 profils à proximité",
-                "Filtres En ligne, Connexion récente et Âge",
-                "1 message dans chaque discussion avec match",
-                "Photos éphémères : 5 par jour (disparaissent 10 s après envoi)",
-                "Accusés de lecture des messages",
-                "Phrases personnelles à enregistrer",
-              ],
-              prices: ["3,99 €", "9,99 €", "24,99 €", "79,99 €"],
-            },
-            {
-              name: "Libre",
-              description:
-                "Les avantages de l’Essentiel, avec davantage de discrétion.",
-              features: [
-                "Mode Incognito et visiteurs du profil",
-                "Profils et photos éphémères illimités",
-                "Annulation d’un envoi sous 24 h",
-                "Indicateur de frappe et traduction du chat",
-                "Photos de profil permanents",
-              ],
-              prices: ["7,99 €", "19,99 €", "49,99 €", "149,99 €"],
-            },
-          ].map((plan) => (
-            <article className="price-card" key={plan.name}>
+          {(
+            [
+              {
+                tier: "plus" as const,
+                description: "Sans pub, avec filtres et discrétion.",
+                features: [
+                  "Tout le Gratuit, sans publicité",
+                  "Filtres En ligne, Connexion récente et Âge",
+                  "Profils complets : tribus, corps, santé, voyages",
+                  "Mode Incognito et qui a vu mon profil",
+                  "Messages vocaux et albums privés",
+                  "Photos éphémères : 5 par jour",
+                  "Accusés de lecture",
+                ],
+              },
+              {
+                tier: "gold" as const,
+                description: "Tout Essentiel, avec le confort chat en plus.",
+                features: [
+                  "Photos éphémères illimitées",
+                  "Annulation d’un envoi sous 24 h",
+                  "Indicateur de frappe et traduction du chat",
+                  "Confort maximal pour les échanges",
+                ],
+              },
+            ] as const
+          ).map((plan) => (
+            <article className="price-card" key={plan.tier}>
               <div className="price-card-top">
                 <div>
-                  <h3>{plan.name}</h3>
+                  <h3>{TIER_LABEL[plan.tier]}</h3>
                   <p>{plan.description}</p>
                 </div>
                 <span>✦</span>
@@ -299,12 +377,14 @@ export default async function Home() {
                   <li key={feature}>{feature}</li>
                 ))}
               </ul>
-              <p><s>Plein tarif</s> · offert au lancement</p>
+              <p>
+                <a href="/abonnement">Payer sur /abonnement</a>
+              </p>
               <div className="price-list">
-                {plan.prices.map((price, i) => (
-                  <div key={i}>
-                    <span>{["24 heures", "1 mois", "3 mois", "1 an"][i]}</span>
-                    <strong><s>{price}</s></strong>
+                {offersForTier(plan.tier).map((offer) => (
+                  <div key={offer.id}>
+                    <span>{offer.label}</span>
+                    <strong>{formatEuro(offer.amountCents)}</strong>
                   </div>
                 ))}
               </div>
@@ -316,15 +396,15 @@ export default async function Home() {
           <div>
             <h3>Boost</h3>
             <p>
-              Un achat ponctuel prévu pour mettre ton profil en tête de la
-              grille de découverte. Son prix sera barré lui aussi pendant
-              l’offre de lancement.
+              Achat ponctuel pour mettre ton profil en tête de la découverte —
+              prévu après l’ouverture des abonnements.
             </p>
           </div>
         </div>
         <p className="payment-notice">
-          <strong>Lancement : tout est offert.</strong> Les montants barrés ne
-          sont pas encaissés. Ils remonteront ensuite jusqu’à ces prix pleins.
+          Paiement unique via Stripe sur{" "}
+          <a href="/abonnement">/abonnement</a> (pas de renouvellement
+          automatique). Le Gratuit reste utilisable sans carte.
         </p>
       </section>
       <section className="section wrap install" id="installer">
@@ -387,10 +467,11 @@ export default async function Home() {
             </p>
           </details>
           <details>
-            <summary>Peut-on déjà payer un abonnement ?</summary>
+            <summary>Peut-on payer un abonnement ?</summary>
             <p>
-              Non. Les paiements ne sont pas activés. Les tarifs sont affichés
-              pour information.
+              Oui, sur /abonnement via Stripe (Essentiel / Libre). Le Gratuit
+              suffit pour découvrir et discuter ; les formules payantes ajoutent
+              filtres, discrétion et options avancées.
             </p>
           </details>
         </div>
@@ -405,12 +486,15 @@ export default async function Home() {
           </a>
           <p>Des moments vrais, à vivre ensemble.</p>
           <div>
-            <a href={discoveryEntry} target="_top">
-              Découvrir
-            </a>
-            <a href="#premium">Offres</a>
-            <a href="#installer">Installer</a>
+            <a href="/after-d-after">After d’After</a>
+            <a href="/salons">Salons</a>
+            <a href="/a-propos">À propos</a>
+            <a href="/abonnement">Offres</a>
+            <a href="/partenaires">Partenaires</a>
+            <a href="/aide">Aide</a>
+            <a href="/cgu">CGU</a>
             <a href="/confidentialite">Confidentialité</a>
+            <a href="/mentions-legales">Mentions</a>
           </div>
         </div>
         <p className="footer-bottom">

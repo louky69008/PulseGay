@@ -3,6 +3,11 @@ import { getChatGPTUser } from "../../chatgpt-auth";
 import { subscriptionRights } from "../../../lib/subscriptions";
 import { mediaAccount, canAccessMessage } from "../../../lib/media-access";
 import type { Database } from "../../../lib/pulse";
+import {
+  assertUploadType,
+  mediaResponseHeaders,
+  VOICE_AUDIO_TYPES,
+} from "../../../lib/upload-media";
 
 export const dynamic = "force-dynamic";
 
@@ -52,14 +57,18 @@ async function endpoint(request: Request) {
     if (!await canAccessMessage(db, user.userId, messageId, matchMessageId, true)) {
       return Response.json({ error: "Message introuvable ou accès refusé." }, { status: 404, headers: responseHeaders });
     }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const checked = assertUploadType(bytes, VOICE_AUDIO_TYPES);
+    if (!checked.ok) {
+      return Response.json({ error: checked.error }, { status: 422, headers: responseHeaders });
+    }
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
-    const bytes = await file.arrayBuffer();
     await env.DB.prepare(
       `INSERT INTO voice_messages (id, message_id, match_message_id, sender_id, audio, content_type, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
     )
-      .bind(id, messageId, matchMessageId, user.userId, bytes, file.type || "audio/webm", now)
+      .bind(id, messageId, matchMessageId, user.userId, bytes, checked.contentType, now)
       .run();
 
     return Response.json({ ok: true, id, url: `/api/voice-message?id=${id}` }, { status: 201, headers: responseHeaders });
@@ -79,11 +88,10 @@ async function endpoint(request: Request) {
     if (!row || !await canAccessMessage(db, user.userId, row.message_id, row.match_message_id)) {
       return Response.json({ error: "Message vocal introuvable." }, { status: 404, headers: responseHeaders });
     }
+    const sniffed = assertUploadType(new Uint8Array(row.audio), VOICE_AUDIO_TYPES);
+    const contentType = sniffed.ok ? sniffed.contentType : "application/octet-stream";
     return new Response(row.audio, {
-      headers: {
-        "Content-Type": row.content_type,
-        ...responseHeaders,
-      },
+      headers: mediaResponseHeaders(contentType, "attachment"),
     });
   }
 
