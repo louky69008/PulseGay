@@ -498,7 +498,6 @@
 .discovery-chat {
   position: static;
   flex: none;
-  margin-left: auto;
   width: 28px;
   height: 28px;
   display: grid;
