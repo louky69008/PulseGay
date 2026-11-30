@@ -988,35 +988,57 @@ export async function handlePulse(
           });
         }
       }
-      const ratedMembers = await Promise.all(
-        members.map(async (m) => {
-          const targetLoc = locationByMember.get(String(m.id));
-          const distance =
-            viewerLoc && targetLoc
-              ? Math.round(
-                  haversineMeters(
-                    viewerLoc.latitude / 1e6,
-                    viewerLoc.longitude / 1e6,
-                    targetLoc.latitude / 1e6,
-                    targetLoc.longitude / 1e6,
-                  ),
-                )
-              : null;
-          return {
-            ...memberView({ ...m, incognito: subscriptionRights(m).incognito ? m.incognito : 0 }),
-            photos: photosByMember.get(String(m.id)) ?? [],
-            distance,
-            score: tasteScore(viewerDetails, parseProfileDetails(m.details), {
-              mutualLike: Boolean(m.liked) && likedBack.has(String(m.id)),
-              tier: String(account.subscription_tier ?? "free"),
-              viewerTags,
-              targetTags: Array.isArray(m.tags) ? (m.tags as string[]) : [],
+      const ratedMembers = discoveryLocked
+        ? []
+        : await Promise.all(
+            members.map(async (m) => {
+              const targetLoc = locationByMember.get(String(m.id));
+              const distance =
+                viewerLoc && targetLoc
+                  ? Math.round(
+                      haversineMeters(
+                        viewerLoc.latitude / 1e6,
+                        viewerLoc.longitude / 1e6,
+                        targetLoc.latitude / 1e6,
+                        targetLoc.longitude / 1e6,
+                      ),
+                    )
+                  : null;
+              return {
+                ...memberView({ ...m, incognito: subscriptionRights(m).incognito ? m.incognito : 0 }),
+                photos: photosByMember.get(String(m.id)) ?? [],
+                distance,
+                score: tasteScore(viewerDetails, parseProfileDetails(m.details), {
+                  mutualLike: Boolean(m.liked) && likedBack.has(String(m.id)),
+                  tier: String(account.subscription_tier ?? "free"),
+                  viewerTags,
+                  targetTags: Array.isArray(m.tags) ? (m.tags as string[]) : [],
+                }),
+              };
             }),
-          };
-        }),
-      );
-      // Le Gratuit conserve le classement d’activité automatique établi avant la limite de 50.
+          );
+      // Le Gratuit conserve le classement d’activité automatique établi avant la limite de quota.
       if (rights.advancedFilters) ratedMembers.sort((a, b) => b.score - a.score);
+
+      // Consomme le lot gratuit dès la première livraison de la fenêtre.
+      if (
+        rights.discoveryLimit != null &&
+        account &&
+        !discoveryLocked &&
+        Number(account.discovery_quota_used ?? 0) < rights.discoveryLimit
+      ) {
+        await query(
+          "UPDATE members SET discovery_quota_used=?2 WHERE id=?1",
+          viewerId,
+          rights.discoveryLimit,
+        ).run();
+        discoveryQuota = {
+          locked: false,
+          limit: rights.discoveryLimit,
+          used: rights.discoveryLimit,
+          resetAt: discoveryQuota.resetAt,
+        };
+      }
       // --- Liens matchs : ordre par goût (match mutuel inclut le +30). ---
       const ratedMatches = matches
         .map((row) => ({
