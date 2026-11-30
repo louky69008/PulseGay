@@ -421,43 +421,49 @@ export function Discovery({
                   </div>
                 )}
                 {count > 1 && <span className="discovery-photo-count">{count}</span>}
-                {(() => {
-                  const badge = presenceBadge(member);
-                  return badge ? (
-                    <span className={`discovery-now${badge.away ? " is-away" : ""}`}>{badge.text}</span>
-                  ) : null;
-                })()}
                 <button
                   className="discovery-open-profile"
                   type="button"
                   aria-label={`Voir le profil de ${member.pseudo}`}
                   onClick={() => setSelectedId(member.id)}
                 />
-                <button
-                  className={`discovery-heart ${member.liked ? "liked" : ""}`}
-                  type="button"
-                  aria-label={
-                    member.liked
-                      ? `Retirer ${member.pseudo} des favoris`
-                      : `Aimer ${member.pseudo}`
-                  }
-                  aria-pressed={Boolean(member.liked)}
-                  disabled={busy}
-                  onClick={() => onLike(member)}
-                >
-                  <Heart size={16} fill="currentColor" />
-                </button>
-                {onChat && (
+                <div className="discovery-card-actions">
                   <button
-                    className={`discovery-chat${canChatWith?.(member.id) ? " ready" : ""}`}
+                    className={`discovery-heart ${member.liked ? "liked" : ""}`}
                     type="button"
-                    aria-label={`Discuter avec ${member.pseudo}`}
+                    aria-label={
+                      member.liked
+                        ? `Retirer ${member.pseudo} des favoris`
+                        : `Aimer ${member.pseudo}`
+                    }
+                    aria-pressed={Boolean(member.liked)}
                     disabled={busy}
-                    onClick={() => onChat(member)}
+                    onClick={() => onLike(member)}
                   >
-                    <MessageSquare size={15} />
+                    <Heart size={16} fill="currentColor" />
                   </button>
-                )}
+                  {(() => {
+                    const badge = presenceBadge(member);
+                    return badge ? (
+                      <span className={`discovery-now${badge.away ? " is-away" : ""}`}>{badge.text}</span>
+                    ) : (
+                      <span className="discovery-now-spacer" aria-hidden="true" />
+                    );
+                  })()}
+                  {onChat ? (
+                    <button
+                      className={`discovery-chat${canChatWith?.(member.id) ? " ready" : ""}`}
+                      type="button"
+                      aria-label={`Discuter avec ${member.pseudo}`}
+                      disabled={busy}
+                      onClick={() => onChat(member)}
+                    >
+                      <MessageSquare size={15} />
+                    </button>
+                  ) : (
+                    <span className="discovery-now-spacer" aria-hidden="true" />
+                  )}
+                </div>
               </div>
               <div className="discovery-card-meta">
                 <p className="discovery-card-loc">
