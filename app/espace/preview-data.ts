@@ -31,7 +31,7 @@ const previewMembers: PreviewMember[] = [
   // —— Les suceurs / Pompeurs ——
   { id: "max-p", pseudo: "Max", age: 29, city: "Lyon", bio: "Discret, direct, respectueux.", online: true, distance: 600, salons: ["pompeurs"], ...portrait(3) },
   { id: "leo-p", pseudo: "Léo", age: 33, city: "Lyon", bio: "Soirées sans prise de tête.", online: true, distance: 1900, salons: ["pompeurs"], ...portrait(5) },
-  { id: "yanis-p", pseudo: "Yanis", age: 27, city: "Villeurbanne", bio: "Curieux et cool.", online: false, recentlyActive: true, distance: 4200, salons: ["pompeurs"], ...portrait(2) },
+  { id: "yanis-p", pseudo: "Yanis", age: 27, city: "Villeurbanne", bio: "Curieux et cool.", online: false, recentlyActive: true, lastSeenAt: new Date(Date.now() - 90 * 60_000).toISOString(), distance: 4200, salons: ["pompeurs"], ...portrait(2) },
   { id: "hugo-p", pseudo: "Hugo", age: 31, city: "Lyon", bio: "Plan simple, bon feeling.", online: true, distance: 1100, salons: ["pompeurs"], ...portrait(4) },
   { id: "nico-p", pseudo: "Nico", age: 35, city: "Bron", bio: "Dispo en semaine.", online: false, distance: 6500, salons: ["pompeurs"], ...portrait(1) },
   { id: "rayan-p", pseudo: "Rayan", age: 28, city: "Lyon", bio: "Ambiance cash et bienveillante.", online: true, distance: 2300, salons: ["pompeurs"], ...portrait(0) },
@@ -39,7 +39,7 @@ const previewMembers: PreviewMember[] = [
   // —— Trans / Trav ——
   { id: "luna-t", pseudo: "Luna", age: 26, city: "Lyon", bio: "Soirées, mode et conversations.", online: true, distance: 700, salons: ["trans-trav"], ...portrait(2) },
   { id: "maya-t", pseudo: "Maya", age: 30, city: "Lyon", bio: "Soft ou intense, selon le feeling.", online: true, distance: 1600, salons: ["trans-trav"], ...portrait(4) },
-  { id: "zoe-t", pseudo: "Zoé", age: 28, city: "Villeurbanne", bio: "Respect first.", online: false, recentlyActive: true, distance: 3900, salons: ["trans-trav"], ...portrait(5) },
+  { id: "zoe-t", pseudo: "Zoé", age: 28, city: "Villeurbanne", bio: "Respect first.", online: false, recentlyActive: true, lastSeenAt: new Date(Date.now() - 3 * 60_000).toISOString(), distance: 3900, salons: ["trans-trav"], ...portrait(5) },
   { id: "kira-t", pseudo: "Kira", age: 32, city: "Lyon", bio: "Après le boulot, un verre ?", online: true, distance: 1400, salons: ["trans-trav"], ...portrait(3) },
   { id: "nina-t", pseudo: "Nina", age: 27, city: "Caluire", bio: "Fun, douce et claire.", online: true, distance: 5100, salons: ["trans-trav"], ...portrait(1) },
   { id: "alex-t", pseudo: "Alex", age: 29, city: "Lyon", bio: "Rencontres chill.", online: false, distance: 2200, salons: ["trans-trav"], ...portrait(0) },
