@@ -239,87 +239,6 @@ button {
   border-radius: 27px;
   background: radial-gradient(ellipse at 76% 60%, #f9d8fa 0, white 72%);
 }
-
-/* ——— Neon Orbital V3 — maquette plein cadre + CTAs ——— */
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-.site-shell:has(.hero--neon-v3) {
-  background: #050308;
-}
-.site-shell:has(.hero--neon-v3) .site-header {
-  color: #f4eef8;
-}
-.site-shell:has(.hero--neon-v3) .desktop-nav a {
-  color: #c9bdd9;
-}
-.site-shell:has(.hero--neon-v3) .desktop-nav a.active,
-.site-shell:has(.hero--neon-v3) .desktop-nav a:hover {
-  color: #fff;
-}
-.site-shell:has(.hero--neon-v3) .desktop-nav .active {
-  border-bottom-color: #c084fc;
-}
-.site-shell:has(.hero--neon-v3) .brand small {
-  color: #b9a8cc;
-}
-.site-shell:has(.hero--neon-v3) .header-actions .button-outline {
-  border-color: #ffffff55;
-  color: #fff;
-  background: #ffffff10;
-}
-.hero.hero--neon-v3 {
-  position: relative;
-  display: block;
-  min-height: 0;
-  aspect-ratio: 1280 / 720;
-  padding: 0;
-  background: #000;
-  border: 0;
-  border-radius: 28px;
-  box-shadow: 0 24px 80px #000000aa;
-  overflow: hidden;
-  isolation: isolate;
-}
-.hero-v3-shot {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-}
-.hero.hero--neon-v3 .hero-v3-cta {
-  position: absolute;
-  left: 8%;
-  bottom: 14%;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 0;
-}
-.hero.hero--neon-v3 .hero-v3-cta .button-gradient {
-  background: transparent;
-  color: #fff;
-  border: 1.5px solid #c084fc;
-  box-shadow:
-    0 0 0 1px #e879f955,
-    0 0 28px #a855f766;
-}
-.hero.hero--neon-v3 .hero-v3-cta .button-outline {
-  color: #fff;
-  background: transparent;
-  border-color: #ffffff45;
-  box-shadow: none;
-}
 .hero-photo {
   position: absolute;
   inset: 30px 13% 20px 10%;
@@ -1611,20 +1530,6 @@ button {
     height: 270px;
     min-height: 270px;
     border-radius: 22px 22px 0 0;
-  }
-  .hero.hero--neon-v3 {
-    aspect-ratio: 1280 / 720;
-    min-height: 0;
-    border-radius: 22px;
-  }
-  .hero.hero--neon-v3 .hero-v3-cta {
-    left: 5%;
-    right: 5%;
-    bottom: 10%;
-  }
-  .hero.hero--neon-v3 .hero-v3-cta .button {
-    flex: 1;
-    min-width: 0;
   }
   .hero-photo {
     inset: 13px 11% 13px 12%;

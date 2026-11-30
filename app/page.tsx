@@ -162,37 +162,54 @@ export default async function Home() {
         </div>
       </header>
 
-      <section
-        className="hero hero--neon-v3 wrap"
-        aria-labelledby="hero-title"
-      >
-        <h1 id="hero-title" className="visually-hidden">
-          PulseGay
-        </h1>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          className="hero-v3-shot"
-          src="/accueil/neon-orbital-v3.jpg"
-          alt=""
-          width={1280}
-          height={720}
-        />
-        <div className="hero-actions hero-v3-cta">
-          <a
-            className="button button-gradient button-large"
-            href={designer ? entry : "/inscription"}
-            target="_top"
-          >
-            {designer ? "Ouvrir l’aperçu" : "Créer un compte"}{" "}
-            <span aria-hidden="true">→</span>
-          </a>
-          <a
-            className="button button-outline button-large"
-            href={entry}
-            target="_top"
-          >
-            {designer ? "Espace" : "Se connecter"}
-          </a>
+      <section className="hero wrap" aria-labelledby="hero-title">
+        <div className="hero-copy">
+          <p className="eyebrow">
+            <span className="eyebrow-spark" aria-hidden="true">
+              ✦
+            </span>{" "}
+            Communauté gay et bi · 18+
+          </p>
+          <h1 id="hero-title">
+            Pulse<span>Gay</span>
+          </h1>
+          <p className="hero-lede">
+            Salons thématiques, profils et After d’After — entre mecs, à ton
+            rythme.
+          </p>
+          <div className="hero-actions">
+            <a
+              className="button button-gradient button-large"
+              href={designer ? entry : "/inscription"}
+              target="_top"
+            >
+              {designer ? "Ouvrir l’aperçu" : "Créer un compte"}{" "}
+              <span aria-hidden="true">→</span>
+            </a>
+            <a
+              className="button button-outline button-large"
+              href={entry}
+              target="_top"
+            >
+              {designer ? "Espace" : "Se connecter"}
+            </a>
+          </div>
+          <p className="hero-note">
+            {designer
+              ? "Aperçu concepteur · données fictives."
+              : "18+ · inscription gratuite · paiement Stripe optionnel."}
+          </p>
+        </div>
+        <div
+          className="hero-art"
+          role="img"
+          aria-label="Ambiance de sortie nocturne, lumière rose et violette"
+        >
+          <div className="hero-photo" />
+          <div className="photo-glow" />
+          <span className="art-stamp" aria-hidden="true">
+            PulseGay ♡
+          </span>
         </div>
       </section>
 
