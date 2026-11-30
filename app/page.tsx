@@ -192,7 +192,7 @@ export default async function Home() {
             Communauté gay et bi · 18+
           </p>
           <h1 id="hero-title">
-            Pulse<span>Gay</span>
+            Meet · Chill · <span>Belong</span>
           </h1>
           <p className="hero-lede">
             Salons thématiques, profils et After d’After — entre mecs, à ton
