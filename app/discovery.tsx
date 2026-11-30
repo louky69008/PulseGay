@@ -70,6 +70,23 @@ function lastSeenLabel(value?: string | null) {
   return `Vu il y a ${Math.round(hours / 24)} j`;
 }
 
+/** Badge carte : now (vert) ou il y a X min/h (orange). */
+function presenceBadge(member: DiscoveryMember): { text: string; away: boolean } | null {
+  if (member.online) return { text: "now", away: false };
+  if (!member.recentlyActive) return null;
+  if (member.lastSeenAt) {
+    const timestamp = Date.parse(member.lastSeenAt);
+    if (Number.isFinite(timestamp)) {
+      const minutes = Math.max(1, Math.round((Date.now() - timestamp) / 60_000));
+      if (minutes < 60) return { text: `il y a ${minutes} min`, away: true };
+      const hours = Math.round(minutes / 60);
+      if (hours < 24) return { text: `il y a ${hours} h`, away: true };
+      return { text: `il y a ${Math.round(hours / 24)} j`, away: true };
+    }
+  }
+  return { text: "il y a un moment", away: true };
+}
+
 function firstPhoto(m: DiscoveryMember): { url: string; is_video: boolean } | null {
   const p = m.photos?.[0] ?? (m.photo ? { url: m.photo, is_video: false } : null);
   return p && p.url ? p : null;
