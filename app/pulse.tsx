@@ -2676,7 +2676,12 @@ export default function PulseApp({
                     <button type="submit" disabled={busy || !chatBody.trim() || !canWriteText}>
                       Envoyer
                     </button>
-                    <button type="button" disabled={busy || !canWriteText} onClick={onSendPosition}>
+                    <button
+                      type="button"
+                      disabled={busy || !canWriteText}
+                      aria-label="Envoyer une localisation"
+                      onClick={onSendPosition}
+                    >
                       📍
                     </button>
                     <label style={{ cursor: "pointer" }}>
