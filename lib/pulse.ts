@@ -1343,7 +1343,7 @@ export async function handlePulse(
         const isTyping = Boolean(data.typing);
         await match(matchId);
         if (!rights.typing)
-          fail(403, "L’indicateur de frappe nécessite l’abonnement Sans Limite.");
+          fail(403, "L’indicateur de frappe nécessite l’abonnement Libre.");
         await query(
           "UPDATE members SET typing_at=?2 WHERE id=?1",
           viewerId,
