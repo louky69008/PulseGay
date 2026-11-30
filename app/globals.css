@@ -541,35 +541,63 @@ button {
 .format-card a span {
   margin-left: 4px;
 }
+/* Bandeau bas Accueil — plat, aéré, typo sobre (profils gardés) */
+.home-salons-band {
+  padding-top: 36px;
+  padding-bottom: 36px;
+}
+.home-salons-band-label {
+  margin: 0 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8a849e;
+}
+.home-salon-grid {
+  gap: 10px;
+}
 .home-salon-thumb {
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
   object-fit: cover;
-  box-shadow: 0 4px 14px #25134922;
+  flex: none;
+  box-shadow: none;
 }
 .home-salon-card {
-  min-height: 220px;
-}
-.home-salon-pitch {
-  display: grid;
+  min-height: 0;
+  flex-direction: row;
+  align-items: center;
   gap: 12px;
-  max-width: 720px;
-  margin: 0 0 28px;
-  padding: 18px 20px;
-  border-radius: 16px;
-  border: 1px solid #efe8f7;
-  background: linear-gradient(160deg, #faf7ff, #fff5fb 70%);
-  color: var(--muted);
-  line-height: 1.55;
-  font-size: 15px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #eeeaf4;
+  box-shadow: none;
+  background: #fff;
 }
-.home-salon-pitch p {
+.home-salon-copy {
+  flex: 1;
+  min-width: 0;
+}
+.home-salon-card h3 {
   margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
 }
-.home-salon-pitch strong {
-  color: var(--ink);
-  font-weight: 750;
+.home-salon-card p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #8a849e;
+}
+.home-salon-card a {
+  margin-top: 0;
+  flex: none;
+  font-size: 11px;
+  font-weight: 650;
+  color: #7a6f95;
 }
 .home-after-steps {
   margin: 0 0 28px;
