@@ -162,68 +162,54 @@ export default async function Home() {
         </div>
       </header>
 
-      <section className="hero wrap liquid-glass liquid-glass--round" aria-labelledby="hero-title">
-        <div className="hero-bands" aria-hidden="true">
-          <span className="hero-band hero-band--pulse" />
-          <span className="hero-band hero-band--trav" />
-          <span className="hero-band hero-band--trans" />
+      <section className="hero wrap" aria-labelledby="hero-title">
+        <div className="hero-copy">
+          <p className="eyebrow">
+            <span className="eyebrow-spark" aria-hidden="true">
+              ✦
+            </span>{" "}
+            Communauté gay et bi · 18+
+          </p>
+          <h1 id="hero-title">
+            Pulse<span>Gay</span>
+          </h1>
+          <p className="hero-lede">
+            Salons thématiques, profils et After d’After — entre mecs, à ton
+            rythme.
+          </p>
+          <div className="hero-actions">
+            <a
+              className="button button-gradient button-large"
+              href={designer ? entry : "/inscription"}
+              target="_top"
+            >
+              {designer ? "Ouvrir l’aperçu" : "Créer un compte"}{" "}
+              <span aria-hidden="true">→</span>
+            </a>
+            <a
+              className="button button-outline button-large"
+              href={entry}
+              target="_top"
+            >
+              {designer ? "Espace" : "Se connecter"}
+            </a>
+          </div>
+          <p className="hero-note">
+            {designer
+              ? "Aperçu concepteur · données fictives."
+              : "18+ · inscription gratuite · paiement Stripe optionnel."}
+          </p>
         </div>
-        <h1 id="hero-title" className="hero-brand-center">
-          PulseGay
-        </h1>
-        <div className="hero-body">
-          <div className="hero-copy">
-            <p className="hero-accueil-label">Accueil</p>
-            <div className="hero-salons-block">
-              <p className="hero-salons-title">les salons ?</p>
-              <ul className="hero-salons-list">
-                <li>
-                  <a href={salonEntry("general")} target="_top">
-                    Général GAY BI
-                  </a>
-                </li>
-                <li>
-                  <a href={salonEntry("trans-trav")} target="_top">
-                    TRANS + TRAV
-                  </a>
-                </li>
-                <li>
-                  <a href={salonEntry("pompeurs")} target="_top">
-                    Les Pompeurs
-                  </a>
-                </li>
-                <li>
-                  <a href={salonEntry("after")} target="_top">
-                    Soirée Touze
-                  </a>
-                </li>
-              </ul>
-            </div>
-            <div className="hero-actions">
-              <a
-                className="button button-gradient button-large"
-                href={designer ? entry : "/inscription"}
-                target="_top"
-              >
-                {designer ? "Ouvrir l’aperçu" : "Créer un compte"}{" "}
-                <span aria-hidden="true">→</span>
-              </a>
-              <a
-                className="button button-outline button-large"
-                href={entry}
-                target="_top"
-              >
-                {designer ? "Espace" : "Se connecter"}
-              </a>
-            </div>
-          </div>
-          <div
-            className="hero-art"
-            role="img"
-            aria-label="Cadre photo — emplacement pour le visuel Accueil"
-          >
-            <div className="hero-frame" />
-          </div>
+        <div
+          className="hero-art"
+          role="img"
+          aria-label="Ambiance de sortie nocturne, lumière rose et violette"
+        >
+          <div className="hero-photo" />
+          <div className="photo-glow" />
+          <span className="art-stamp" aria-hidden="true">
+            PulseGay ♡
+          </span>
         </div>
       </section>
 
