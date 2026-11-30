@@ -238,25 +238,45 @@ button {
   overflow: hidden;
   border-radius: 27px;
   background: radial-gradient(ellipse at 76% 60%, #f9d8fa 0, white 72%);
-  display: grid;
-  place-items: center;
-  padding: 24px;
 }
-/* Accueil : une seule photo */
-.hero-phone-only {
-  width: min(100%, 320px);
-  height: auto;
-  max-height: 480px;
-  object-fit: cover;
-  object-position: center top;
-  display: block;
+.hero-photo {
+  position: absolute;
+  inset: 30px 13% 20px 10%;
   border-radius: 22px;
-  filter: drop-shadow(0 14px 36px #8e1ad455);
+  background-image:
+    linear-gradient(25deg, #fff 1%, #fff0 36%), url("/hero.webp");
+  background-color: #361170;
+  background-size: cover;
+  background-position: center 42%;
+  transform: rotate(8deg);
+  box-shadow: 10px 13px 38px #8e1ad442;
 }
-.hero-photo,
-.photo-glow,
+.photo-glow {
+  position: absolute;
+  width: 200px;
+  height: 130px;
+  border-radius: 50%;
+  filter: blur(45px);
+  background: #ee37cf70;
+  right: 10px;
+  bottom: 10px;
+  pointer-events: none;
+}
 .art-stamp {
-  display: none;
+  position: absolute;
+  bottom: 15%;
+  right: 10%;
+  color: #fff;
+  font-size: 46px;
+  font-style: italic;
+  line-height: 0.86;
+  font-family: cursive;
+  text-align: center;
+  text-shadow:
+    0 0 8px #ff42e9,
+    0 0 19px #ff42e9,
+    0 0 40px #ff42e9;
+  transform: rotate(-8deg);
 }
 .intro-strip {
   display: grid;
