@@ -27,9 +27,10 @@
   -webkit-backdrop-filter: blur(18px) saturate(180%) brightness(1.05);
 }
 
+/* Refraction map is banner-only (#salon-lg-lens). Other .liquid-glass keep blur. */
 html.lg-refract .liquid-glass {
-  -webkit-backdrop-filter: url(#apple-lg-lens) blur(1px) saturate(160%);
-  backdrop-filter: url(#apple-lg-lens) blur(1px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%) brightness(1.05);
+  backdrop-filter: blur(18px) saturate(180%) brightness(1.05);
 }
 
 .liquid-glass--pill {
