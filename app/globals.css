@@ -147,60 +147,18 @@ button {
   min-height: 49px;
 }
 .hero {
-  /* Capture 04:41 — jaune / rouge / violet (exact) */
-  --salon-pulse: #fcb316;
-  --salon-trav: #b0102a;
-  --salon-trans: #c026ff;
   position: relative;
-  min-height: 560px;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  padding: 28px 28px 32px;
-  background: #050505 !important;
-  border-radius: 27px;
-  border: 1px solid rgb(255 255 255 / 0.12) !important;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.14),
-    0 18px 50px rgb(0 0 0 / 0.45);
-  isolation: isolate;
-  overflow: hidden;
-  color: #f2eef8;
-}
-.hero.liquid-glass {
-  --lg-tint: rgb(12 12 14 / 0.55);
-  --lg-border: rgb(255 255 255 / 0.14);
-  --lg-text: #f2eef8;
-}
-.hero-brand-center {
-  position: relative;
-  z-index: 2;
-  margin: 4px auto 14px;
-  text-align: center;
-  font-size: clamp(44px, 6.2vw, 76px);
-  line-height: 0.95;
-  letter-spacing: -0.04em;
-  font-weight: 900;
-  color: #e9d5ff;
-  text-shadow:
-    0 0 6px #f0abfc,
-    0 0 14px #c026ff,
-    0 0 32px #a855f7,
-    0 0 64px #7c3aed99;
-}
-.hero-body {
-  position: relative;
-  z-index: 2;
+  min-height: 530px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-  align-items: stretch;
-  gap: 18px;
-  flex: 1;
-  min-height: 420px;
+  grid-template-columns: 50% 50%;
+  align-items: center;
+  background: white;
+  border-radius: 27px;
+  box-shadow: 0 13px 55px #38326e0a;
+  isolation: isolate;
 }
 .hero-copy {
-  padding: 12px 8px 8px 12px;
+  padding: 44px 0 44px 44px;
   z-index: 2;
 }
 .eyebrow {
@@ -209,18 +167,18 @@ button {
   letter-spacing: 2px;
   color: #a809de;
 }
-.hero-accueil-label {
-  margin: 0 0 18px;
-  font-size: clamp(28px, 3.4vw, 40px);
-  font-weight: 750;
-  letter-spacing: -0.02em;
-  color: #f5f0ff;
-  text-shadow: 0 0 18px #c026ff55;
-}
 .eyebrow-spark {
   color: #f329b2;
   font-size: 18px;
 }
+.hero h1 {
+  font-size: clamp(48px, 5.3vw, 81px);
+  line-height: 0.98;
+  letter-spacing: -5px;
+  margin: 21px 0 20px;
+  font-weight: 900;
+}
+.hero h1 span,
 .section h2 span,
 .how-inner h2 span {
   background: var(--gradient);
@@ -228,20 +186,15 @@ button {
   -webkit-background-clip: text;
   color: transparent;
 }
+.hero h1 span {
+  background-image: linear-gradient(100deg, #6e14ed, #e311b4 74%, #ff338e);
+}
 .hero-lede {
   max-width: 490px;
   font-size: 19px;
   line-height: 1.5;
-  color: #d7d0ea;
-  margin: 0 0 12px;
-}
-.hero-community {
-  max-width: 490px;
+  color: #38306a;
   margin: 0 0 22px;
-  font-size: 17px;
-  font-weight: 650;
-  line-height: 1.4;
-  color: #e8e0ff;
 }
 .benefit-list {
   list-style: none;
@@ -272,113 +225,58 @@ button {
   display: flex;
   gap: 13px;
   flex-wrap: wrap;
-  margin-top: 22px;
-}
-.hero .button-outline {
-  color: #f2eef8 !important;
-  border-color: rgb(255 255 255 / 0.28) !important;
 }
 .hero-note {
   font-size: 11px;
   color: #89839c;
   margin: 15px 0 0;
 }
-/* Maquette : 3 bandes courbes coin haut-gauche, biais gauche */
-.hero-bands {
-  position: absolute;
-  top: -2%;
-  left: -4%;
-  width: min(42%, 380px);
-  height: 46%;
-  z-index: 0;
-  pointer-events: none;
-  overflow: visible;
-}
-.hero-band {
-  position: absolute;
-  left: -4%;
-  width: 112%;
-  height: 36%;
-  border-radius: 999px;
-  border: 1px solid rgb(255 255 255 / 0.35);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.45),
-    0 10px 28px rgb(0 0 0 / 0.35);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  backdrop-filter: blur(14px) saturate(160%);
-  transform-origin: left center;
-  transform: skewX(-24deg) rotate(-16deg);
-}
-.hero-band--pulse {
-  top: 2%;
-  background: var(--salon-pulse);
-}
-.hero-band--trav {
-  top: 30%;
-  left: 4%;
-  background: var(--salon-trav);
-}
-.hero-band--trans {
-  top: 58%;
-  left: 10%;
-  background: var(--salon-trans);
-}
-.hero-salons-block {
-  position: relative;
-  z-index: 2;
-  margin: 0;
-}
-.hero-salons-title {
-  margin: 0 0 12px;
-  font-size: 20px;
-  font-weight: 750;
-  letter-spacing: -0.2px;
-  color: #e8e0ff;
-}
-.hero-salons-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 10px;
-}
-.hero-salons-list a {
-  display: inline-block;
-  font-size: 18px;
-  font-weight: 700;
-  color: #f3ecff;
-  text-decoration: none;
-  border-bottom: 1px solid transparent;
-}
-.hero-salons-list a:hover {
-  color: #e9b3ff;
-  border-bottom-color: #c026ff;
-}
-.hero-salons-list li::before {
-  content: "– ";
-  color: #a78bfa;
-  font-weight: 700;
-}
 .hero-art {
+  height: 100%;
+  min-height: 530px;
   position: relative;
-  z-index: 1;
-  min-height: 420px;
-  display: grid;
-  place-items: center;
-  padding: 10px 8px 10px 0;
+  overflow: hidden;
+  border-radius: 27px;
+  background: radial-gradient(ellipse at 76% 60%, #f9d8fa 0, white 72%);
 }
-/* Cadre vertical violet arrondi — vide (maquette) */
-.hero-frame {
-  width: min(100%, 360px);
-  height: min(100%, 480px);
-  min-height: 380px;
-  border-radius: 28px;
-  border: 2.5px solid #c026ff;
-  background: transparent;
-  box-shadow:
-    0 0 0 1px rgb(192 38 255 / 0.25),
-    0 0 28px rgb(192 38 255 / 0.28),
-    inset 0 0 40px rgb(192 38 255 / 0.08);
+.hero-photo {
+  position: absolute;
+  inset: 30px 13% 20px 10%;
+  border-radius: 22px;
+  background-image:
+    linear-gradient(25deg, #fff 1%, #fff0 36%), url("/hero.webp");
+  background-color: #361170;
+  background-size: cover;
+  background-position: center 42%;
+  transform: rotate(8deg);
+  box-shadow: 10px 13px 38px #8e1ad442;
+}
+.photo-glow {
+  position: absolute;
+  width: 200px;
+  height: 130px;
+  border-radius: 50%;
+  filter: blur(45px);
+  background: #ee37cf70;
+  right: 10px;
+  bottom: 10px;
+  pointer-events: none;
+}
+.art-stamp {
+  position: absolute;
+  bottom: 15%;
+  right: 10%;
+  color: #fff;
+  font-size: 46px;
+  font-style: italic;
+  line-height: 0.86;
+  font-family: cursive;
+  text-align: center;
+  text-shadow:
+    0 0 8px #ff42e9,
+    0 0 19px #ff42e9,
+    0 0 40px #ff42e9;
+  transform: rotate(-8deg);
 }
 .intro-strip {
   display: grid;
@@ -1614,43 +1512,34 @@ button {
     display: flex;
     flex-direction: column;
     min-height: 0;
-    padding: 20px 16px 24px;
-  }
-  .hero-brand-center {
-    font-size: clamp(36px, 10vw, 52px);
-    margin-bottom: 4px;
-  }
-  .hero-body {
-    grid-template-columns: 1fr;
-    min-height: 0;
-    gap: 16px;
   }
   .hero-copy {
-    padding: 8px 4px 0;
+    padding: 34px 24px 25px;
     order: 1;
   }
-  .hero-accueil-label {
-    font-size: 26px;
+  .hero h1 {
+    font-size: clamp(45px, 11vw, 64px);
+    letter-spacing: -3px;
+  }
+  .hero-lede {
+    font-size: 16px;
   }
   .hero-art {
     order: 0;
     width: 100%;
-    min-height: 260px;
-    padding: 4px 0 0;
+    height: 270px;
+    min-height: 270px;
+    border-radius: 22px 22px 0 0;
   }
-  .hero-frame {
-    width: min(100%, 280px);
-    min-height: 240px;
-    height: 240px;
-    border-radius: 22px;
+  .hero-photo {
+    inset: 13px 11% 13px 12%;
+    background-position: center 42%;
+    transform: rotate(6deg);
   }
-  .hero-band {
-    width: 120%;
-    height: 30%;
-  }
-  .hero-bands {
-    width: min(70%, 280px);
-    height: 38%;
+  .art-stamp {
+    font-size: 27px;
+    right: 26px;
+    bottom: 30px;
   }
   .hero-actions .button {
     flex: 1;
