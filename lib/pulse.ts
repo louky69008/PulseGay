@@ -263,6 +263,10 @@ function memberView(row: Row) {
     ...(row.last_seen_at !== undefined
       ? {
           ...activityPresence(row.last_seen_at, Number(row.hide_online ?? 0) !== 0 || Number(row.incognito ?? 0) !== 0),
+          lastSeenAt:
+            Number(row.hide_online ?? 0) !== 0 || Number(row.incognito ?? 0) !== 0
+              ? null
+              : String(row.last_seen_at ?? ""),
         }
       : {}),
     ...(row.liked !== undefined ? { liked: Boolean(row.liked) } : {}),
