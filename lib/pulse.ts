@@ -836,7 +836,34 @@ export async function handlePulse(
         now,
         new Date(Date.now() - 5 * 60_000).toISOString(),
       ).run();
-      const discoveryLimit = rights.discoveryLimit;
+      // Quota découverte gratuit (Pompeurs) : 1 lot par fenêtre 24 h, puis verrouillage.
+      let discoveryQuota = discoveryQuotaState(
+        rights,
+        account ? String(account.discovery_quota_started_at ?? "") || null : null,
+        Number(account?.discovery_quota_used ?? 0),
+        Date.parse(now),
+      );
+      if (rights.discoveryLimit != null && account) {
+        const startedRaw = account.discovery_quota_started_at
+          ? String(account.discovery_quota_started_at)
+          : "";
+        const startedMs = Date.parse(startedRaw);
+        const expired =
+          !Number.isFinite(startedMs) ||
+          Date.parse(now) - startedMs >= DISCOVERY_QUOTA_WINDOW_MS;
+        if (expired) {
+          await query(
+            "UPDATE members SET discovery_quota_started_at=?2, discovery_quota_used=0 WHERE id=?1",
+            viewerId,
+            now,
+          ).run();
+          account.discovery_quota_started_at = now;
+          account.discovery_quota_used = 0;
+          discoveryQuota = discoveryQuotaState(rights, now, 0, Date.parse(now));
+        }
+      }
+      const discoveryLocked = discoveryQuota.locked;
+      const discoveryLimit = discoveryLocked ? 0 : rights.discoveryLimit;
       const [chills, applications, members, matches, notifications, likedMembers] = await Promise.all([
         list(
           `
