@@ -53,23 +53,18 @@
   --pg-chip-ink: #ff8a94;
 }
 
-/* Trans/Trav → charte Transtrav (magenta #E90F6D, fond clair) */
+/* Trans et Trav → magenta #E90F6D, même charte sombre que le site */
 .discovery-theme-trans-trav {
   --pg-bar: linear-gradient(180deg, #ba0553 0%, #e90f6d 100%);
   --pg-bar-ink: #ffffff;
   --pg-name: #e90f6d;
   --pg-accent: #e90f6d;
-  --pg-filter-active-bg: #fce4ef;
-  --pg-filter-active: #ba0553;
-  --pg-chip-bg: #fff0f6;
-  --pg-chip-border: #f5a0c0;
-  --pg-chip-ink: #e90f6d;
-  --pg-ink: #f5f5f7;
-  --pg-panel: #ffffff;
-  --pg-line: #e8e8ea;
-  --pg-mute: #6a6a6a;
-  color: #1a1a1a;
-  background: #f5f5f7;
+  --pg-filter-active-bg: #2a0a18;
+  --pg-filter-active: #ff6ba8;
+  --pg-chip-bg: #1a0810;
+  --pg-chip-border: #5a1535;
+  --pg-chip-ink: #ff8ab8;
+  background: #000;
 }
 
 .discovery-topbar {
