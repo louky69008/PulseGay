@@ -600,6 +600,11 @@ export function Discovery({
                 </>
               )}
               <div className="discovery-profile-actions">
+                <button type="button" aria-pressed={Boolean(selected.liked)} disabled={busy} onClick={() => onLike(selected)}>
+                  <Heart size={17} /> {selected.liked ? "Aimé" : "J’aime"}
+                </button>
+                <button type="button" onClick={() => { dialog.current?.close(); onReport(selected.id); }}>Signaler</button>
+                <button type="button" disabled={busy} onClick={() => { dialog.current?.close(); onBlock(selected); }}>Bloquer</button>
                 {onChat && (
                   <button
                     type="button"
@@ -613,11 +618,6 @@ export function Discovery({
                     <MessageSquare size={17} /> Message
                   </button>
                 )}
-                <button type="button" aria-pressed={Boolean(selected.liked)} disabled={busy} onClick={() => onLike(selected)}>
-                  <Heart size={17} /> {selected.liked ? "Aimé" : "J’aime"}
-                </button>
-                <button type="button" onClick={() => { dialog.current?.close(); onReport(selected.id); }}>Signaler</button>
-                <button type="button" disabled={busy} onClick={() => { dialog.current?.close(); onBlock(selected); }}>Bloquer</button>
               </div>
             </div>
           </article>
