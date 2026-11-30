@@ -174,12 +174,33 @@ export default async function Home() {
             Pulse<span>Gay</span>
           </h1>
           <p className="hero-lede">
-            Salons thématiques, profils et After d’After — entre mecs, à ton
-            rythme.
-          </p>
-          <p className="hero-community">
             Une communauté gay, bi, bienveillante.
           </p>
+          <div className="hero-salons-block">
+            <p className="hero-salons-title">les SALONS :</p>
+            <ul className="hero-salons-list">
+              <li>
+                <a href={salonEntry("general")} target="_top">
+                  General GAY BI
+                </a>
+              </li>
+              <li>
+                <a href={salonEntry("trans-trav")} target="_top">
+                  TRANS + TRAV
+                </a>
+              </li>
+              <li>
+                <a href={salonEntry("pompeurs")} target="_top">
+                  Les Pompeurs
+                </a>
+              </li>
+              <li>
+                <a href={salonEntry("after")} target="_top">
+                  Soirée TOUZE
+                </a>
+              </li>
+            </ul>
+          </div>
           <div className="hero-actions">
             <a
               className="button button-gradient button-large"
@@ -197,11 +218,6 @@ export default async function Home() {
               {designer ? "Espace" : "Se connecter"}
             </a>
           </div>
-          <p className="hero-note">
-            {designer
-              ? "Aperçu concepteur · données fictives."
-              : "18+ · inscription gratuite · paiement Stripe optionnel."}
-          </p>
         </div>
         <div
           className="hero-art"
