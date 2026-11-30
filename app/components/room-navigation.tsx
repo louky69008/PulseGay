@@ -429,7 +429,6 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
               colorInterpolationFilters="sRGB"
             >
               <feImage
-                ref={feMapRef}
                 id="salon-banner-lg-map"
                 x="0"
                 y="0"
@@ -439,7 +438,6 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
                 result="map"
               />
               <feDisplacementMap
-                ref={feDispRef}
                 id="salon-banner-lg-disp"
                 in="SourceGraphic"
                 in2="map"
