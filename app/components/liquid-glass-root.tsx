@@ -5,7 +5,6 @@ import { useEffect } from "react";
 /**
  * Displacement map Apple Liquid Glass — SDF rounded-rect + bezel.
  * R = X, G = Y, 128 = neutre. Courbure uniquement sur le rim.
- * Recette: liquidglassdesign.com / kube.io (WWDC Liquid Glass).
  */
 function makeDisplacementMap(w: number, h: number, radius: number, bezel: number): string {
   const canvas = document.createElement("canvas");
@@ -55,36 +54,50 @@ function isChromium(): boolean {
 }
 
 /**
- * Active html.lg-refract (Chromium), génère la map de réfraction
- * pour le bandeau salons + surfaces .liquid-glass, suit le pointeur specular.
+ * Active html.lg-refract (Chromium) et génère une map de réfraction
+ * dimensionnée uniquement pour le bandeau salons (.salon-image-nav--bottom).
+ * Pas de suivi pointeur ici — room-navigation gère sa propre lumière.
  */
 export function LiquidGlassRoot() {
   useEffect(() => {
     const chromium = isChromium();
-    if (chromium) document.documentElement.classList.add("lg-refract");
+    if (!chromium) return;
 
-    const feMap = document.getElementById("apple-lg-map") as SVGFEImageElement | null;
-    const feDisp = document.getElementById("apple-lg-disp") as SVGFEDisplacementMapElement | null;
+    document.documentElement.classList.add("lg-refract");
+
+    const feMap = document.getElementById("salon-lg-map") as SVGFEImageElement | null;
+    const feDisp = document.getElementById("salon-lg-disp") as SVGFEDisplacementMapElement | null;
+    if (!feMap || !feDisp) {
+      return () => {
+        document.documentElement.classList.remove("lg-refract");
+      };
+    }
+
+    let lastKey = "";
+    let mapRaf = 0;
+    let observed: HTMLElement | null = null;
 
     const syncMap = () => {
-      if (!chromium || !feMap || !feDisp) return;
-      const target =
-        document.querySelector<HTMLElement>(".salon-image-nav--bottom") ||
-        document.querySelector<HTMLElement>(".liquid-glass");
-      if (!target) return;
+      const target = document.querySelector<HTMLElement>(".salon-image-nav--bottom");
+      if (!target) {
+        lastKey = "";
+        return;
+      }
       const rect = target.getBoundingClientRect();
       const w = Math.max(2, Math.round(rect.width));
       const h = Math.max(2, Math.round(rect.height));
       const radius = Math.min(w, h) / 2;
-      const bezel = Math.max(14, Math.round(Math.min(w, h) * 0.28));
-      const scale = Math.round(Math.min(72, Math.max(28, bezel * 1.8)));
+      const bezel = Math.max(12, Math.round(Math.min(w, h) * 0.26));
+      const scale = Math.round(Math.min(56, Math.max(22, bezel * 1.55)));
+      const key = `${w}x${h}:${radius}:${bezel}:${scale}`;
+      if (key === lastKey) return;
+      lastKey = key;
       feMap.setAttribute("width", String(w));
       feMap.setAttribute("height", String(h));
       feMap.setAttribute("href", makeDisplacementMap(w, h, radius, bezel));
       feDisp.setAttribute("scale", String(scale));
     };
 
-    let mapRaf = 0;
     const scheduleMap = () => {
       if (mapRaf) return;
       mapRaf = requestAnimationFrame(() => {
@@ -93,127 +106,30 @@ export function LiquidGlassRoot() {
       });
     };
 
-    if (chromium) {
-      scheduleMap();
-      const ro = new ResizeObserver(scheduleMap);
-      const watch = () => {
-        document.querySelectorAll<HTMLElement>(".salon-image-nav--bottom, .liquid-glass").forEach((el) => {
-          ro.observe(el);
-        });
-      };
-      watch();
-      const mo = new MutationObserver(() => {
-        watch();
+    const ro = new ResizeObserver(scheduleMap);
+
+    const bindTarget = () => {
+      const target = document.querySelector<HTMLElement>(".salon-image-nav--bottom");
+      if (target === observed) return;
+      if (observed) ro.unobserve(observed);
+      observed = target;
+      if (target) {
+        ro.observe(target);
         scheduleMap();
-      });
-      mo.observe(document.body, { childList: true, subtree: true });
-
-      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      let raf = 0;
-      let px = 0;
-      let py = 0;
-
-      const applyPointer = () => {
-        raf = 0;
-        const nodes = document.querySelectorAll<HTMLElement>(".liquid-glass, .salon-image-nav--bottom");
-        for (const el of nodes) {
-          const r = el.getBoundingClientRect();
-          const inside =
-            px >= r.left - 8 && px <= r.right + 8 && py >= r.top - 8 && py <= r.bottom + 8;
-          if (!inside) {
-            el.style.setProperty("--lg-active", "0");
-            el.classList.remove("is-lensing");
-            continue;
-          }
-          const x = ((px - r.left) / Math.max(1, r.width)) * 100;
-          const y = ((py - r.top) / Math.max(1, r.height)) * 100;
-          el.style.setProperty("--lg-x", `${Math.min(100, Math.max(0, x))}%`);
-          el.style.setProperty("--lg-y", `${Math.min(100, Math.max(0, y))}%`);
-          el.style.setProperty("--lg-active", "1");
-          el.classList.add("is-lensing");
-        }
-      };
-
-      const onMove = (event: PointerEvent) => {
-        px = event.clientX;
-        py = event.clientY;
-        if (!raf) raf = requestAnimationFrame(applyPointer);
-      };
-
-      const onLeave = () => {
-        document.querySelectorAll<HTMLElement>(".liquid-glass, .salon-image-nav--bottom").forEach((el) => {
-          el.style.setProperty("--lg-active", "0");
-          el.classList.remove("is-lensing");
-        });
-      };
-
-      if (!reduce) {
-        window.addEventListener("pointermove", onMove, { passive: true });
-        window.addEventListener("blur", onLeave);
-        document.addEventListener("pointerleave", onLeave);
-      }
-
-      return () => {
-        if (mapRaf) cancelAnimationFrame(mapRaf);
-        if (raf) cancelAnimationFrame(raf);
-        ro.disconnect();
-        mo.disconnect();
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("blur", onLeave);
-        document.removeEventListener("pointerleave", onLeave);
-        document.documentElement.classList.remove("lg-refract");
-      };
-    }
-
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) return;
-
-    let raf = 0;
-    let px = 0;
-    let py = 0;
-
-    const apply = () => {
-      raf = 0;
-      const nodes = document.querySelectorAll<HTMLElement>(".liquid-glass, .salon-image-nav--bottom");
-      for (const el of nodes) {
-        const r = el.getBoundingClientRect();
-        const inside =
-          px >= r.left - 8 && px <= r.right + 8 && py >= r.top - 8 && py <= r.bottom + 8;
-        if (!inside) {
-          el.style.setProperty("--lg-active", "0");
-          el.classList.remove("is-lensing");
-          continue;
-        }
-        const x = ((px - r.left) / Math.max(1, r.width)) * 100;
-        const y = ((py - r.top) / Math.max(1, r.height)) * 100;
-        el.style.setProperty("--lg-x", `${Math.min(100, Math.max(0, x))}%`);
-        el.style.setProperty("--lg-y", `${Math.min(100, Math.max(0, y))}%`);
-        el.style.setProperty("--lg-active", "1");
-        el.classList.add("is-lensing");
       }
     };
 
-    const onMove = (event: PointerEvent) => {
-      px = event.clientX;
-      py = event.clientY;
-      if (!raf) raf = requestAnimationFrame(apply);
-    };
+    bindTarget();
+    scheduleMap();
 
-    const onLeave = () => {
-      document.querySelectorAll<HTMLElement>(".liquid-glass, .salon-image-nav--bottom").forEach((el) => {
-        el.style.setProperty("--lg-active", "0");
-        el.classList.remove("is-lensing");
-      });
-    };
+    const mo = new MutationObserver(bindTarget);
+    mo.observe(document.body, { childList: true, subtree: true });
 
-    window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("blur", onLeave);
-    document.addEventListener("pointerleave", onLeave);
     return () => {
-      if (raf) cancelAnimationFrame(raf);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("blur", onLeave);
-      document.removeEventListener("pointerleave", onLeave);
+      if (mapRaf) cancelAnimationFrame(mapRaf);
+      ro.disconnect();
+      mo.disconnect();
+      document.documentElement.classList.remove("lg-refract");
     };
   }, []);
 
@@ -227,13 +143,14 @@ export function LiquidGlassRoot() {
       style={{ position: "absolute", width: 0, height: 0, overflow: "hidden" }}
     >
       <defs>
-        <filter id="apple-lg-lens" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
-          <feImage id="apple-lg-map" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map" />
+        {/* Banner-only refraction — sized to .salon-image-nav--bottom */}
+        <filter id="salon-lg-lens" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+          <feImage id="salon-lg-map" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map" />
           <feDisplacementMap
-            id="apple-lg-disp"
+            id="salon-lg-disp"
             in="SourceGraphic"
             in2="map"
-            scale="48"
+            scale="40"
             xChannelSelector="R"
             yChannelSelector="G"
           />
