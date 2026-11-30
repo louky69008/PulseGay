@@ -203,13 +203,14 @@ export default async function Home() {
         <div
           className="hero-art"
           role="img"
-          aria-label="Ambiance de sortie nocturne, lumière rose et violette"
+          aria-label="Deux hommes, ambiance PulseGay"
         >
+          <div className="hero-bands" aria-hidden="true">
+            <span className="hero-band hero-band--pompeurs" />
+            <span className="hero-band hero-band--trav" />
+            <span className="hero-band hero-band--trans" />
+          </div>
           <div className="hero-photo" />
-          <div className="photo-glow" />
-          <span className="art-stamp" aria-hidden="true">
-            PulseGay ♡
-          </span>
         </div>
       </section>
 
