@@ -147,23 +147,59 @@ button {
   min-height: 49px;
 }
 .hero {
-  /* Couleurs exactes salons (discovery.css) */
-  --salon-pulse: #fcb316; /* général Pulse / jaune */
-  --salon-trav: #ba0553; /* Trav — discovery-theme-trans-trav */
-  --salon-trans: #e90f6d; /* Trans — discovery-theme-trans-trav */
+  /* Couleurs exactes salons (discovery.css) — jaune / rouge / violet */
+  --salon-pulse: #fcb316;
+  --salon-trav: #b0102a;
+  --salon-trans: #c026ff;
   position: relative;
-  min-height: 530px;
-  display: grid;
-  grid-template-columns: 50% 50%;
-  align-items: center;
-  background: white;
+  min-height: 560px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 28px 28px 32px;
+  background: #050505 !important;
   border-radius: 27px;
-  box-shadow: 0 13px 55px #38326e0a;
+  border: 1px solid rgb(255 255 255 / 0.12) !important;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 18px 50px rgb(0 0 0 / 0.45);
   isolation: isolate;
   overflow: hidden;
+  color: #f2eef8;
+}
+.hero.liquid-glass {
+  --lg-tint: rgb(12 12 14 / 0.55);
+  --lg-border: rgb(255 255 255 / 0.14);
+  --lg-text: #f2eef8;
+}
+.hero-brand-center {
+  position: relative;
+  z-index: 2;
+  margin: 6px auto 10px;
+  text-align: center;
+  font-size: clamp(42px, 6vw, 72px);
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  font-weight: 900;
+  color: #d6a4ff;
+  text-shadow:
+    0 0 8px #c026ff,
+    0 0 22px #a855f7,
+    0 0 48px #7c3aed88;
+}
+.hero-body {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  align-items: stretch;
+  gap: 18px;
+  flex: 1;
+  min-height: 420px;
 }
 .hero-copy {
-  padding: 44px 0 44px 44px;
+  padding: 12px 8px 8px 12px;
   z-index: 2;
 }
 .eyebrow {
@@ -173,20 +209,17 @@ button {
   color: #a809de;
 }
 .hero-accueil-label {
-  margin: 0;
+  margin: 0 0 18px;
+  font-size: clamp(28px, 3.4vw, 40px);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: #f5f0ff;
+  text-shadow: 0 0 18px #c026ff55;
 }
 .eyebrow-spark {
   color: #f329b2;
   font-size: 18px;
 }
-.hero h1 {
-  font-size: clamp(48px, 5.3vw, 81px);
-  line-height: 0.98;
-  letter-spacing: -5px;
-  margin: 21px 0 20px;
-  font-weight: 900;
-}
-.hero h1 span,
 .section h2 span,
 .how-inner h2 span {
   background: var(--gradient);
@@ -194,14 +227,11 @@ button {
   -webkit-background-clip: text;
   color: transparent;
 }
-.hero h1 span {
-  background-image: linear-gradient(100deg, #6e14ed, #e311b4 74%, #ff338e);
-}
 .hero-lede {
   max-width: 490px;
   font-size: 19px;
   line-height: 1.5;
-  color: #38306a;
+  color: #d7d0ea;
   margin: 0 0 12px;
 }
 .hero-community {
@@ -210,7 +240,7 @@ button {
   font-size: 17px;
   font-weight: 650;
   line-height: 1.4;
-  color: #2a2458;
+  color: #e8e0ff;
 }
 .benefit-list {
   list-style: none;
@@ -241,109 +271,113 @@ button {
   display: flex;
   gap: 13px;
   flex-wrap: wrap;
+  margin-top: 22px;
+}
+.hero .button-outline {
+  color: #f2eef8 !important;
+  border-color: rgb(255 255 255 / 0.28) !important;
 }
 .hero-note {
   font-size: 11px;
   color: #89839c;
   margin: 15px 0 0;
 }
-/* Croquis Freeform : 3 grosses touches diagonales haut-gauche, biais gauche */
+/* Maquette : 3 bandes courbes coin haut-gauche, biais gauche */
 .hero-bands {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: min(48%, 420px);
-  height: 42%;
+  top: -2%;
+  left: -4%;
+  width: min(42%, 380px);
+  height: 46%;
   z-index: 0;
   pointer-events: none;
   overflow: visible;
 }
 .hero-band {
   position: absolute;
-  left: -6%;
-  width: 118%;
-  height: 38%;
+  left: -4%;
+  width: 112%;
+  height: 36%;
   border-radius: 999px;
-  border: 1px solid rgb(255 255 255 / 0.4);
+  border: 1px solid rgb(255 255 255 / 0.35);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.5),
-    0 10px 28px rgb(0 0 0 / 0.14);
-  -webkit-backdrop-filter: blur(12px) saturate(150%);
-  backdrop-filter: blur(12px) saturate(150%);
+    inset 0 1px 0 rgb(255 255 255 / 0.45),
+    0 10px 28px rgb(0 0 0 / 0.35);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
   transform-origin: left center;
-  transform: skewX(-22deg) rotate(-14deg);
+  transform: skewX(-24deg) rotate(-16deg);
 }
 .hero-band--pulse {
-  top: 4%;
+  top: 2%;
   background: var(--salon-pulse);
 }
 .hero-band--trav {
-  top: 28%;
-  left: 2%;
+  top: 30%;
+  left: 4%;
   background: var(--salon-trav);
 }
 .hero-band--trans {
-  top: 52%;
-  left: 8%;
+  top: 58%;
+  left: 10%;
   background: var(--salon-trans);
 }
 .hero-salons-block {
   position: relative;
   z-index: 2;
-  margin: 8px 0 24px;
+  margin: 0;
 }
 .hero-salons-title {
-  margin: 0 0 10px;
-  font-size: 22px;
-  font-weight: 850;
-  letter-spacing: -0.3px;
-  color: #2a2458;
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.2px;
+  color: #e8e0ff;
 }
 .hero-salons-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 8px;
+  gap: 10px;
 }
 .hero-salons-list a {
   display: inline-block;
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 700;
-  color: #3a2f6e;
+  color: #f3ecff;
   text-decoration: none;
   border-bottom: 1px solid transparent;
 }
 .hero-salons-list a:hover {
-  color: #a500e8;
-  border-bottom-color: #a500e8;
+  color: #e9b3ff;
+  border-bottom-color: #c026ff;
 }
 .hero-salons-list li::before {
   content: "– ";
-  color: #9a8bb8;
+  color: #a78bfa;
   font-weight: 700;
 }
 .hero-art {
-  height: 100%;
-  min-height: 530px;
   position: relative;
   z-index: 1;
-  overflow: hidden;
-  border-radius: 0 27px 27px 0;
-  background: transparent;
+  min-height: 420px;
+  display: grid;
+  place-items: center;
+  padding: 10px 8px 10px 0;
 }
-.hero-photo {
-  position: absolute;
-  inset: 28px 10% 28px 8%;
-  z-index: 1;
-  border-radius: 8px;
-  border: 2px solid #e90f6d;
-  background-image: url("/hero.webp");
-  background-color: #361170;
-  background-size: cover;
-  background-position: center 42%;
-  transform: none;
-  box-shadow: 10px 13px 38px #8e1ad442;
+/* Cadre vertical violet arrondi — vide (maquette) */
+.hero-frame {
+  width: min(100%, 360px);
+  height: min(100%, 480px);
+  min-height: 380px;
+  border-radius: 28px;
+  border: 2.5px solid #c026ff;
+  background: transparent;
+  box-shadow:
+    0 0 0 1px rgb(192 38 255 / 0.25),
+    0 0 28px rgb(192 38 255 / 0.28),
+    inset 0 0 40px rgb(192 38 255 / 0.08);
 }
 .intro-strip {
   display: grid;
