@@ -798,35 +798,45 @@ export default function PulseApp({
     else void startRecording();
   };
 
-  const onSendPosition = async () => {
+  const onSendPosition = () => {
     const chatId = selectedMatch ?? selectedChat;
     if (!chatId || !canChat) return;
-    if (!navigator.geolocation) {
-      window.alert("La géolocalisation n'est pas disponible.");
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(async (pos) => {
-      const metadata = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      if (preview) {
-        setMessages((previous) => [...previous, {
+    setShowLocationShare(true);
+  };
+
+  const confirmSendPosition = async (coords: SharedCoords) => {
+    const chatId = selectedMatch ?? selectedChat;
+    if (!chatId || !canChat) return;
+    setShowLocationShare(false);
+    const metadata = { lat: coords.lat, lng: coords.lng };
+    if (preview) {
+      setMessages((previous) => [
+        ...previous,
+        {
           id: crypto.randomUUID(),
           sender_id: previewFixture!.account!.id,
           body: "",
           kind: "position",
           metadata: JSON.stringify(metadata),
           created_at: new Date().toISOString(),
-        }]);
-        return;
-      }
-      const session = chatSession.current;
-      const ok = await act(
-        { action: selectedMatch ? "send-match" : "send", id: chatId, body: "", kind: "position", metadata },
-        "Position partagée avec succès.",
-      );
-      if (session !== chatSession.current) return;
-      if (ok) setChatRevision((revision) => revision + 1);
-      else if (selectedMatch) closeChat();
-    }, () => window.alert("Position refusée ou indisponible."));
+        },
+      ]);
+      return;
+    }
+    const session = chatSession.current;
+    const ok = await act(
+      {
+        action: selectedMatch ? "send-match" : "send",
+        id: chatId,
+        body: "",
+        kind: "position",
+        metadata,
+      },
+      "Position partagée avec succès.",
+    );
+    if (session !== chatSession.current) return;
+    if (ok) setChatRevision((revision) => revision + 1);
+    else if (selectedMatch) closeChat();
   };
   const loadGifs = async (search: string) => {
     setGifLoading(true);
