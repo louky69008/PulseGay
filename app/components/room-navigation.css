@@ -158,6 +158,12 @@ html.lg-refract .salon-image-nav--bottom {
   will-change: opacity, background;
 }
 
+.salon-image-nav-track {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+}
+
 .salon-image-nav-list {
   position: relative;
   z-index: 1;
