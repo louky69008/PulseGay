@@ -36,6 +36,9 @@ export const members = sqliteTable(
     subscription_tier: text().notNull().default("free"),
     subscription_until: text(),
     stripe_customer_id: text(),
+    /** Fenêtre quota découverte gratuit (style Pompeurs), ISO. */
+    discovery_quota_started_at: text(),
+    discovery_quota_used: integer().notNull().default(0),
     incognito: integer().notNull().default(0),
     hide_online: integer().notNull().default(0),
     role: text({ enum: ["member", "moderator", "admin"] }).notNull().default("member"),
