@@ -147,10 +147,10 @@ button {
   min-height: 49px;
 }
 .hero {
-  /* Couleurs exactes salons (discovery.css) — jaune / rouge / violet */
+  /* Maquette Freeform : jaune Pulse / rouge Pompeurs / violet Trans */
   --salon-pulse: #fcb316;
   --salon-trav: #b0102a;
-  --salon-trans: #c026ff;
+  --salon-trans: #e90f6d;
   position: relative;
   min-height: 560px;
   display: flex;
@@ -1613,41 +1613,43 @@ button {
     display: flex;
     flex-direction: column;
     min-height: 0;
+    padding: 20px 16px 24px;
+  }
+  .hero-brand-center {
+    font-size: clamp(36px, 10vw, 52px);
+    margin-bottom: 4px;
+  }
+  .hero-body {
+    grid-template-columns: 1fr;
+    min-height: 0;
+    gap: 16px;
   }
   .hero-copy {
-    padding: 34px 24px 25px;
+    padding: 8px 4px 0;
     order: 1;
   }
-  .hero h1 {
-    font-size: clamp(45px, 11vw, 64px);
-    letter-spacing: -3px;
-  }
-  .hero-lede {
-    font-size: 16px;
+  .hero-accueil-label {
+    font-size: 26px;
   }
   .hero-art {
     order: 0;
     width: 100%;
-    height: 270px;
-    min-height: 270px;
-    border-radius: 22px 22px 0 0;
+    min-height: 260px;
+    padding: 4px 0 0;
   }
-  .hero-photo {
-    inset: 13px 11% 13px 12%;
-    background-position: center 42%;
-    transform: rotate(6deg);
+  .hero-frame {
+    width: min(100%, 280px);
+    min-height: 240px;
+    height: 240px;
+    border-radius: 22px;
   }
   .hero-band {
     width: 120%;
-    height: 28%;
+    height: 30%;
   }
-  .hero-art {
-    border-radius: 22px 22px 0 0;
-  }
-  .art-stamp {
-    font-size: 27px;
-    right: 26px;
-    bottom: 30px;
+  .hero-bands {
+    width: min(70%, 280px);
+    height: 38%;
   }
   .hero-actions .button {
     flex: 1;
