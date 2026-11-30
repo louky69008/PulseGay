@@ -9,11 +9,11 @@ const portrait = (index: number) => ({
 
 export const previewData: Data = {
   account: {
-    id: "preview-owner",
-    pseudo: "Profil de démonstration",
-    bio: "Un profil fictif pour explorer PulseGay.",
-    city: "Lyon",
-    age: 29,
+    id: "loic-designer",
+    pseudo: "Loïc",
+    bio: "Concepteur / admin PulseGay — prévisualisation locale.",
+    city: "Paris",
+    age: 35,
     photo: null,
   },
   members: [
@@ -60,8 +60,8 @@ export const previewData: Data = {
       starts_at: weekend,
       capacity: 6,
       taken: 2,
-      owner_id: "preview-owner",
-      organizer: "Profil de démonstration",
+      owner_id: "loic-designer",
+      organizer: "Loïc",
     },
   ],
   applications: [

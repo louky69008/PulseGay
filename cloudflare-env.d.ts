@@ -9,5 +9,6 @@ declare namespace Cloudflare {
     PULSEGAY_MAIL_FROM?: string;
     PULSEGAY_PUBLIC_URL?: string;
     PULSEGAY_REQUIRE_VERIFIED_EMAIL?: string;
+    PULSEGAY_DESIGNER_PREVIEW?: string;
   }
 }

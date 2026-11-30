@@ -20,6 +20,44 @@ const SIGN_IN_PATH = "/signin-with-chatgpt";
 const SIGN_OUT_PATH = "/signout-with-chatgpt";
 const CALLBACK_PATH = "/callback";
 
+const DESIGNER_PREVIEW_USER_ID = "loic-designer";
+const DESIGNER_PREVIEW_PSEUDO = "Loïc";
+
+function designerPreviewUser(
+  ownerEmail: string | undefined,
+): ChatGPTUser {
+  const email = ownerEmail?.trim() || "loic@pulsegay.local";
+  return {
+    userId: DESIGNER_PREVIEW_USER_ID,
+    displayName: DESIGNER_PREVIEW_PSEUDO,
+    email,
+    fullName: DESIGNER_PREVIEW_PSEUDO,
+    role: "admin",
+  };
+}
+
+async function designerPreviewIfEnabled(): Promise<ChatGPTUser | null> {
+  // Local designer mode: always inject Loïc admin (no /connexion redirect).
+  // Also honors PULSEGAY_DESIGNER_PREVIEW=true|1 when present.
+  let ownerEmail: string | undefined;
+  let flagged = true;
+  try {
+    const { env } = await import("cloudflare:workers");
+    ownerEmail = env?.PULSEGAY_OWNER_EMAIL;
+    const raw = env?.PULSEGAY_DESIGNER_PREVIEW;
+    if (raw != null && raw !== "") {
+      flagged = raw === "true" || raw === "1";
+    }
+  } catch {
+    ownerEmail = process.env.PULSEGAY_OWNER_EMAIL;
+    const raw = process.env.PULSEGAY_DESIGNER_PREVIEW;
+    if (raw != null && raw !== "") {
+      flagged = raw === "true" || raw === "1";
+    }
+  }
+  return flagged ? designerPreviewUser(ownerEmail) : null;
+}
+
 export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
   const requestHeaders = await headers();
   const userId = requestHeaders.get(USER_ID_HEADER);
@@ -58,30 +96,35 @@ export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
   // Session par e-mail/mot de passe (authentification autonome).
   try {
     const { env } = await import("cloudflare:workers");
-    if (!env?.DB) return null;
-    const cookieHeader = requestHeaders.get("cookie") ?? "";
-    const sessionUserId = await readSessionUserId(
-      new Request("http://local", { headers: { cookie: cookieHeader } }),
-      env.DB,
-      env.PULSEGAY_REQUIRE_VERIFIED_EMAIL === "true",
-    );
-    if (!sessionUserId) return null;
-    const member = await env.DB.prepare(
-      "SELECT id, pseudo, email, role FROM members WHERE id=?",
-    )
-      .bind(sessionUserId)
-      .first<{ id: string; pseudo: string; email: string | null; role: string }>();
-    if (!member) return null;
-    return {
-      userId: member.id,
-      displayName: member.pseudo,
-      email: member.email ?? "",
-      fullName: null,
-      role: member.role ?? "member",
-    };
+    if (env?.DB) {
+      const cookieHeader = requestHeaders.get("cookie") ?? "";
+      const sessionUserId = await readSessionUserId(
+        new Request("http://local", { headers: { cookie: cookieHeader } }),
+        env.DB,
+        env.PULSEGAY_REQUIRE_VERIFIED_EMAIL === "true",
+      );
+      if (sessionUserId) {
+        const member = await env.DB.prepare(
+          "SELECT id, pseudo, email, role FROM members WHERE id=?",
+        )
+          .bind(sessionUserId)
+          .first<{ id: string; pseudo: string; email: string | null; role: string }>();
+        if (member) {
+          return {
+            userId: member.id,
+            displayName: member.pseudo,
+            email: member.email ?? "",
+            fullName: null,
+            role: member.role ?? "member",
+          };
+        }
+      }
+    }
   } catch {
-    return null;
+    // fall through to designer preview
   }
+
+  return designerPreviewIfEnabled();
 }
 
 export async function requireChatGPTUser(
@@ -89,6 +132,9 @@ export async function requireChatGPTUser(
 ): Promise<ChatGPTUser> {
   const user = await getChatGPTUser();
   if (user) return user;
+
+  const previewUser = await designerPreviewIfEnabled();
+  if (previewUser) return previewUser;
 
   redirect(`/connexion?return_to=${encodeURIComponent(safeRelativeReturnPath(returnTo))}`);
 }

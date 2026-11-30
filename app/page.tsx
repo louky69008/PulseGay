@@ -1,6 +1,7 @@
 import { chatGPTSignInPath, getChatGPTUser } from "./chatgpt-auth";
 import { env } from "cloudflare:workers";
 import { isSiteDesigner } from "./espace/owner";
+import { NAV_SALONS } from "../lib/rooms";
 
 const formats = [
   {
@@ -47,28 +48,25 @@ export default async function Home() {
           <a className="active" href="#accueil">
             Accueil
           </a>
-          <a href={discoveryEntry} target="_top">
-            Découvrir
-          </a>
-          <a href="#chills">After d’After</a>
-          <a href="#communaute">Communauté</a>
-          <a href="#premium">Premium</a>
+          {NAV_SALONS.map((salon) => (
+            <a key={salon.id} href={salon.href} target="_top">
+              {salon.label}
+            </a>
+          ))}
         </nav>
         <div className="header-actions">
-          <a
-            className="button button-outline button-small"
-            href={entry}
-            target="_top"
-          >
-            {designer ? "Aperçu du site" : "Connexion"}
+          <a className="header-login" href="/connexion" target="_top">
+            Se connecter
           </a>
-          {!designer && <a
-            className="button button-gradient button-small"
-            href="/inscription"
-            target="_top"
-          >
-            S’inscrire
-          </a>}
+          {!designer && (
+            <a
+              className="button button-gradient button-small"
+              href="/inscription"
+              target="_top"
+            >
+              S’inscrire
+            </a>
+          )}
         </div>
       </header>
       <section className="hero wrap" aria-labelledby="hero-title">

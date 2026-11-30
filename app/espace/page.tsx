@@ -24,7 +24,10 @@ export default async function Espace({
   if (typeof onglet === "string") destination.set("onglet", onglet);
   if (isProfileRoom(salon)) destination.set("salon", salon);
   const user = await requireChatGPTUser(`/espace${destination.size ? `?${destination}` : ""}`);
-  const preview = isSiteDesigner(user.email, env.PULSEGAY_OWNER_EMAIL);
+  const preview =
+    env.PULSEGAY_DESIGNER_PREVIEW === "true" ||
+    env.PULSEGAY_DESIGNER_PREVIEW === "1" ||
+    isSiteDesigner(user.email, env.PULSEGAY_OWNER_EMAIL);
   return (
     <>
       {isModerator(user.email, env.PULSEGAY_MODERATOR_EMAIL) && (
@@ -37,7 +40,7 @@ export default async function Espace({
         initialTab={initialTab}
         initialRoom={initialRoom}
         previewFixture={preview ? previewData : undefined}
-        accountEmail={preview ? "demo@example.test" : user.email}
+        accountEmail={user.email}
       />
     </>
   );
