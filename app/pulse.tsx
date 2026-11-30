@@ -2722,6 +2722,18 @@ export default function PulseApp({
           </div>
         </div>
       )}
+      <LocationShare
+        open={showLocationShare}
+        accent={
+          room === "pompeurs"
+            ? "#b0102a"
+            : room === "trans-trav"
+              ? "#e90f6d"
+              : "#9d00e3"
+        }
+        onClose={() => setShowLocationShare(false)}
+        onSend={(coords) => void confirmSendPosition(coords)}
+      />
       {reportTarget && (
         <div
           className="modal-backdrop"
