@@ -406,6 +406,26 @@ button {
 .home-salon-card {
   min-height: 220px;
 }
+.home-salon-pitch {
+  display: grid;
+  gap: 12px;
+  max-width: 720px;
+  margin: 0 0 28px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid #efe8f7;
+  background: linear-gradient(160deg, #faf7ff, #fff5fb 70%);
+  color: var(--muted);
+  line-height: 1.55;
+  font-size: 15px;
+}
+.home-salon-pitch p {
+  margin: 0;
+}
+.home-salon-pitch strong {
+  color: var(--ink);
+  font-weight: 750;
+}
 .home-after-steps {
   margin: 0 0 28px;
   max-width: 640px;
