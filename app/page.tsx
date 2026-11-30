@@ -127,17 +127,13 @@ export default async function Home() {
         <div
           className="hero-art"
           role="img"
-          aria-label="Téléphone PulseGay — Neon Orbital"
+          aria-label="Ambiance de sortie nocturne, lumière rose et violette"
         >
-          {/* Une seule photo Accueil */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            className="hero-phone-only"
-            src="/accueil/hero-unique.png"
-            alt=""
-            width={1206}
-            height={2622}
-          />
+          <div className="hero-photo" />
+          <div className="photo-glow" />
+          <span className="art-stamp" aria-hidden="true">
+            PulseGay ♡
+          </span>
         </div>
       </section>
       <section className="intro-strip wrap" id="communaute">
