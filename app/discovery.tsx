@@ -421,7 +421,12 @@ export function Discovery({
                   </div>
                 )}
                 {count > 1 && <span className="discovery-photo-count">{count}</span>}
-                {member.online && <span className="discovery-now">NOW</span>}
+                {(() => {
+                  const badge = presenceBadge(member);
+                  return badge ? (
+                    <span className={`discovery-now${badge.away ? " is-away" : ""}`}>{badge.text}</span>
+                  ) : null;
+                })()}
                 <button
                   className="discovery-open-profile"
                   type="button"
@@ -465,7 +470,13 @@ export function Discovery({
                 <p className="discovery-card-name">
                   <span
                     className={`discovery-status ${member.online ? "on" : member.recentlyActive ? "away" : "off"}`}
-                    title={member.online ? "En ligne" : "Hors ligne"}
+                    title={
+                      member.online
+                        ? "En ligne"
+                        : member.recentlyActive
+                          ? "Vu récemment"
+                          : "Hors ligne"
+                    }
                   />
                   <button type="button" onClick={() => setSelectedId(member.id)}>
                     {member.pseudo}
