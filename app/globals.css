@@ -1777,6 +1777,11 @@ button {
     flex-direction: column;
     min-height: 0;
   }
+  .hero-v3-bands {
+    width: min(78%, 420px);
+    top: -2%;
+    left: -4%;
+  }
   .hero.hero--neon-v3 .hero-copy {
     padding: 28px 22px 32px;
     order: 1;
@@ -1792,6 +1797,13 @@ button {
   }
   .hero-v3-phone {
     width: min(72%, 280px);
+  }
+  .hero-v3-trust {
+    margin-top: 22px;
+  }
+  .hero-v3-trust li {
+    padding: 0 10px;
+    font-size: 11px;
   }
   .hero-photo {
     inset: 13px 11% 13px 12%;
