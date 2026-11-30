@@ -127,22 +127,14 @@ export default async function Home() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-      {/* FULL VIEWPORT edge-to-edge — aussi sous/au-dessus du logo */}
+      {/* FULL VIEWPORT edge-to-edge — bandeaux nets, zéro calque */}
       <section
         className="hero-stage"
         aria-label="Visuel Accueil bandeaux et téléphone"
       >
-        {/* LOCK: bande 3 couleurs gauche — ne pas retirer */}
-        <div className="hero-band hero-band--left" aria-hidden="true">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/accueil/neon-orbital-v3-bands.jpg"
-            alt=""
-            width={380}
-            height={420}
-          />
-        </div>
-        {/* LOCK: bande droite — ne pas retirer */}
+        {/* LOCK: bande 3 couleurs gauche — pleine largeur bord */}
+        <div className="hero-band hero-band--left" aria-hidden="true" />
+        {/* LOCK: bande droite — pleine largeur bord */}
         <div className="hero-band hero-band--right" aria-hidden="true" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
