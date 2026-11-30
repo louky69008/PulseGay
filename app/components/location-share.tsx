@@ -120,7 +120,7 @@ export function LocationShare({
 
   if (!open) return null;
 
-  const searchCity = async (event: React.FormEvent) => {
+  const searchCity = async (event: FormEvent) => {
     event.preventDefault();
     const q = query.trim();
     if (!q) return;
