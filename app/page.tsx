@@ -126,43 +126,8 @@ export default async function Home() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <header className="site-header wrap">
-        <a className="brand" href="#accueil">
-          <span className="brand-symbol">♥</span>
-          <span>
-            Pulse<span>Gay</span>
-            <small>Meet · Chill · Belong</small>
-          </span>
-        </a>
-        <nav className="desktop-nav" aria-label="Navigation principale">
-          <a className="active" href="#accueil">
-            Accueil
-          </a>
-          <a href="#salons">Salons</a>
-          <a href="#after">After d’After</a>
-          <a href="#premium">Offres</a>
-        </nav>
-        <div className="header-actions">
-          <a
-            className="button button-outline button-small"
-            href={entry}
-            target="_top"
-          >
-            {designer ? "Aperçu" : "Connexion"}
-          </a>
-          {!designer && (
-            <a
-              className="button button-gradient button-small"
-              href="/inscription"
-              target="_top"
-            >
-              S’inscrire
-            </a>
-          )}
-        </div>
-      </header>
 
-      {/* FULL VIEWPORT — bandeaux G/D + téléphone, sans cadre */}
+      {/* FULL VIEWPORT edge-to-edge — aussi sous/au-dessus du logo */}
       <section
         className="hero-stage"
         aria-label="Visuel Accueil bandeaux et téléphone"
@@ -187,6 +152,41 @@ export default async function Home() {
           width={560}
           height={640}
         />
+        <header className="site-header site-header--on-stage">
+          <a className="brand" href="#accueil">
+            <span className="brand-symbol">♥</span>
+            <span>
+              Pulse<span>Gay</span>
+              <small>Meet · Chill · Belong</small>
+            </span>
+          </a>
+          <nav className="desktop-nav" aria-label="Navigation principale">
+            <a className="active" href="#accueil">
+              Accueil
+            </a>
+            <a href="#salons">Salons</a>
+            <a href="#after">After d’After</a>
+            <a href="#premium">Offres</a>
+          </nav>
+          <div className="header-actions">
+            <a
+              className="button button-outline button-small"
+              href={entry}
+              target="_top"
+            >
+              {designer ? "Aperçu" : "Connexion"}
+            </a>
+            {!designer && (
+              <a
+                className="button button-gradient button-small"
+                href="/inscription"
+                target="_top"
+              >
+                S’inscrire
+              </a>
+            )}
+          </div>
+        </header>
       </section>
 
       {/* Ancien Accueil — copy + CTAs (bas intact) */}
