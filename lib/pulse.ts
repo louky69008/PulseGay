@@ -20,7 +20,14 @@ import { tasteScore } from "./recommandations.ts";
 import { isProfileRoom, isThemedRoom } from "./rooms.ts";
 import { discoveryAdvertisements, type AdsDatabase } from "./advertisements.ts";
 import { callGemini } from "./ai.ts";
-import { subscriptionRights, paidSubscriptionSql, type SubscriptionRights } from "./subscriptions.ts";
+import {
+  subscriptionRights,
+  paidSubscriptionSql,
+  discoveryQuotaState,
+  FREE_DISCOVERY_QUOTA,
+  DISCOVERY_QUOTA_WINDOW_MS,
+  type SubscriptionRights,
+} from "./subscriptions.ts";
 import { activityPresence, readDiscoveryOptions, filterDiscoveryMembers, DiscoveryFilterError, ONLINE_WINDOW_MS, RECENT_WINDOW_MS } from "./discovery-filters.ts";
 import { consumePulseActionLimit, PULSE_ACTION_LIMITS, type AuthDatabase } from "./auth-request.ts";
 import { haversineMeters } from "./geo.ts";
