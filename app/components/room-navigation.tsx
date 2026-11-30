@@ -76,83 +76,20 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
   const mediaRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const itemRefs = useRef<(HTMLLIElement | null)[]>([]);
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
-
-  const light = useRef({
-    x: 50,
-    y: 36,
-    active: 0,
-    tx: 50,
-    ty: 36,
-    tActive: 0,
-  });
-  const scales = useRef(SALON_TILES.map(() => BASE));
-  const targetScales = useRef(SALON_TILES.map(() => BASE));
-  const raf = useRef(0);
+  const roomRef = useRef(room);
   const reduceMotion = useRef(false);
   const compactRef = useRef(false);
-  const paintFrameRef = useRef<() => void>(() => {});
+  const updateFromPointRef = useRef<(x: number, y: number, active?: boolean) => void>(() => {});
+  const leaveRef = useRef<() => void>(() => {});
 
-  paintFrameRef.current = () => {
-    raf.current = 0;
-    const nav = navRef.current;
-    if (!nav) return;
-
-    const L = light.current;
-    const ease = reduceMotion.current ? 1 : LIGHT_EASE;
-    const sEase = reduceMotion.current ? 1 : SCALE_EASE;
-
-    L.x += (L.tx - L.x) * ease;
-    L.y += (L.ty - L.y) * ease;
-    L.active += (L.tActive - L.active) * ease;
-
-    nav.style.setProperty("--lg-x", `${L.x}%`);
-    nav.style.setProperty("--lg-y", `${L.y}%`);
-    nav.style.setProperty("--lg-active", String(L.active));
-    nav.classList.toggle("is-lensing", L.active > 0.08);
-
-    let moving =
-      Math.abs(L.tx - L.x) > SETTLE ||
-      Math.abs(L.ty - L.y) > SETTLE ||
-      Math.abs(L.tActive - L.active) > SETTLE;
-
-    for (let i = 0; i < SALON_TILES.length; i++) {
-      const cur = scales.current[i] ?? BASE;
-      const next = cur + ((targetScales.current[i] ?? BASE) - cur) * sEase;
-      scales.current[i] = next;
-      itemRefs.current[i]?.style.setProperty("--dock-scale", String(next));
-      if (Math.abs((targetScales.current[i] ?? BASE) - next) > SETTLE) moving = true;
-    }
-
-    if (moving && !reduceMotion.current) {
-      raf.current = requestAnimationFrame(() => paintFrameRef.current());
-      return;
-    }
-
-    if (moving && reduceMotion.current) {
-      L.x = L.tx;
-      L.y = L.ty;
-      L.active = L.tActive;
-      nav.style.setProperty("--lg-x", `${L.x}%`);
-      nav.style.setProperty("--lg-y", `${L.y}%`);
-      nav.style.setProperty("--lg-active", String(L.active));
-      for (let i = 0; i < SALON_TILES.length; i++) {
-        scales.current[i] = targetScales.current[i] ?? BASE;
-        itemRefs.current[i]?.style.setProperty("--dock-scale", String(scales.current[i]));
-      }
-    }
-  };
-
-  const schedule = useCallback(() => {
-    if (raf.current) return;
-    raf.current = requestAnimationFrame(() => paintFrameRef.current());
-  }, []);
+  roomRef.current = room;
 
   const syncSelectionPill = useCallback(() => {
     const list = listRef.current;
     const pill = pillRef.current;
     const track = list?.parentElement;
     if (!list || !pill || !track) return;
-    const idx = SALON_TILES.findIndex((t) => t.id === room);
+    const idx = SALON_TILES.findIndex((t) => t.id === roomRef.current);
     const btn = buttonRefs.current[idx];
     if (!btn) {
       pill.style.opacity = "0";
@@ -160,15 +97,128 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
     }
     const trackRect = track.getBoundingClientRect();
     const btnRect = btn.getBoundingClientRect();
-    const left = btnRect.left - trackRect.left;
-    const width = btnRect.width;
-    const height = btnRect.height;
-    const top = btnRect.top - trackRect.top;
     pill.style.opacity = "1";
-    pill.style.width = `${width}px`;
-    pill.style.height = `${height}px`;
-    pill.style.transform = `translate3d(${left}px, ${top}px, 0)`;
-  }, [room]);
+    pill.style.width = `${btnRect.width}px`;
+    pill.style.height = `${btnRect.height}px`;
+    pill.style.transform = `translate3d(${btnRect.left - trackRect.left}px, ${btnRect.top - trackRect.top}px, 0)`;
+  }, []);
+
+  // Single rAF loop: eased light + dock scales via CSS vars (no React re-render)
+  useEffect(() => {
+    const light = {
+      x: 50,
+      y: 36,
+      active: 0,
+      tx: 50,
+      ty: 36,
+      tActive: 0,
+    };
+    const scales = SALON_TILES.map(() => BASE);
+    const targetScales = SALON_TILES.map(() => BASE);
+    let raf = 0;
+
+    const paint = () => {
+      raf = 0;
+      const nav = navRef.current;
+      if (!nav) return;
+
+      const ease = reduceMotion.current ? 1 : LIGHT_EASE;
+      const sEase = reduceMotion.current ? 1 : SCALE_EASE;
+
+      light.x += (light.tx - light.x) * ease;
+      light.y += (light.ty - light.y) * ease;
+      light.active += (light.tActive - light.active) * ease;
+
+      nav.style.setProperty("--lg-x", `${light.x}%`);
+      nav.style.setProperty("--lg-y", `${light.y}%`);
+      nav.style.setProperty("--lg-active", String(light.active));
+      nav.classList.toggle("is-lensing", light.active > 0.08);
+
+      let moving =
+        Math.abs(light.tx - light.x) > SETTLE ||
+        Math.abs(light.ty - light.y) > SETTLE ||
+        Math.abs(light.tActive - light.active) > SETTLE;
+
+      for (let i = 0; i < SALON_TILES.length; i++) {
+        const next = scales[i]! + (targetScales[i]! - scales[i]!) * sEase;
+        scales[i] = next;
+        itemRefs.current[i]?.style.setProperty("--dock-scale", String(next));
+        if (Math.abs(targetScales[i]! - next) > SETTLE) moving = true;
+      }
+
+      if (moving && !reduceMotion.current) {
+        raf = requestAnimationFrame(paint);
+        return;
+      }
+
+      if (reduceMotion.current) {
+        light.x = light.tx;
+        light.y = light.ty;
+        light.active = light.tActive;
+        nav.style.setProperty("--lg-x", `${light.x}%`);
+        nav.style.setProperty("--lg-y", `${light.y}%`);
+        nav.style.setProperty("--lg-active", String(light.active));
+        for (let i = 0; i < SALON_TILES.length; i++) {
+          scales[i] = targetScales[i]!;
+          itemRefs.current[i]?.style.setProperty("--dock-scale", String(scales[i]));
+        }
+      }
+    };
+
+    const schedule = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(paint);
+    };
+
+    updateFromPointRef.current = (clientX, clientY, active = true) => {
+      const nav = navRef.current;
+      if (!nav) return;
+
+      if (reduceMotion.current) {
+        light.tActive = 0;
+        light.active = 0;
+        for (let i = 0; i < SALON_TILES.length; i++) {
+          targetScales[i] = BASE;
+          scales[i] = BASE;
+          itemRefs.current[i]?.style.setProperty("--dock-scale", "1");
+        }
+        nav.style.setProperty("--lg-active", "0");
+        nav.classList.remove("is-lensing");
+        return;
+      }
+
+      const rect = nav.getBoundingClientRect();
+      light.tx = Math.min(100, Math.max(0, ((clientX - rect.left) / Math.max(1, rect.width)) * 100));
+      light.ty = Math.min(100, Math.max(0, ((clientY - rect.top) / Math.max(1, rect.height)) * 100));
+      light.tActive = active ? 1 : 0;
+
+      for (let i = 0; i < SALON_TILES.length; i++) {
+        const node = mediaRefs.current[i];
+        if (!node || !active) {
+          targetScales[i] = BASE;
+          continue;
+        }
+        const r = node.getBoundingClientRect();
+        const dist = Math.hypot(clientX - (r.left + r.width / 2), clientY - (r.top + r.height / 2));
+        const t = Math.max(0, 1 - dist / INFLUENCE);
+        targetScales[i] = BASE + (MAX - BASE) * t * t;
+      }
+
+      schedule();
+    };
+
+    leaveRef.current = () => {
+      light.tActive = 0;
+      for (let i = 0; i < SALON_TILES.length; i++) targetScales[i] = BASE;
+      schedule();
+    };
+
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      updateFromPointRef.current = () => {};
+      leaveRef.current = () => {};
+    };
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -178,10 +228,6 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
     apply();
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, []);
-
-  useEffect(() => () => {
-    if (raf.current) cancelAnimationFrame(raf.current);
   }, []);
 
   useLayoutEffect(() => {
@@ -214,7 +260,6 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
       if (compactRef.current === next) return;
       compactRef.current = next;
       nav.classList.toggle("is-compact", next);
-      // Re-measure selection pill after layout settles
       requestAnimationFrame(() => syncSelectionPill());
     };
 
@@ -247,54 +292,14 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
     };
   }, [variant, syncSelectionPill]);
 
-  const updateFromPoint = useCallback(
-    (clientX: number, clientY: number, active = true) => {
-      const nav = navRef.current;
-      if (!nav) return;
-
-      if (reduceMotion.current) {
-        light.current.tActive = 0;
-        light.current.active = 0;
-        targetScales.current = SALON_TILES.map(() => BASE);
-        scales.current = SALON_TILES.map(() => BASE);
-        for (let i = 0; i < SALON_TILES.length; i++) {
-          itemRefs.current[i]?.style.setProperty("--dock-scale", "1");
-        }
-        nav.style.setProperty("--lg-active", "0");
-        nav.classList.remove("is-lensing");
-        return;
-      }
-
-      const rect = nav.getBoundingClientRect();
-      light.current.tx = Math.min(100, Math.max(0, ((clientX - rect.left) / Math.max(1, rect.width)) * 100));
-      light.current.ty = Math.min(100, Math.max(0, ((clientY - rect.top) / Math.max(1, rect.height)) * 100));
-      light.current.tActive = active ? 1 : 0;
-
-      targetScales.current = mediaRefs.current.map((node) => {
-        if (!node || !active) return BASE;
-        const r = node.getBoundingClientRect();
-        const cx = r.left + r.width / 2;
-        const cy = r.top + r.height / 2;
-        const dist = Math.hypot(clientX - cx, clientY - cy);
-        const t = Math.max(0, 1 - dist / INFLUENCE);
-        return BASE + (MAX - BASE) * t * t;
-      });
-
-      schedule();
-    },
-    [schedule],
-  );
-
   const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
-    updateFromPoint(event.clientX, event.clientY, true);
+    updateFromPointRef.current(event.clientX, event.clientY, true);
   };
   const onPointerEnter = (event: ReactPointerEvent<HTMLElement>) => {
-    updateFromPoint(event.clientX, event.clientY, true);
+    updateFromPointRef.current(event.clientX, event.clientY, true);
   };
   const onPointerLeave = () => {
-    light.current.tActive = 0;
-    targetScales.current = SALON_TILES.map(() => BASE);
-    schedule();
+    leaveRef.current();
   };
 
   return (
