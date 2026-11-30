@@ -146,58 +146,82 @@ button {
   min-width: 204px;
   min-height: 49px;
 }
-.hero {
+/* FULL VIEWPORT — bandeaux + téléphone, sans cadre */
+.hero-stage {
   position: relative;
-  min-height: 530px;
-  display: grid;
-  grid-template-columns: 50% 50%;
-  align-items: center;
-  background: white;
-  border-radius: 27px;
-  box-shadow: 0 13px 55px #38326e0a;
-  isolation: isolate;
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  margin-right: calc(50% - 50vw);
+  min-height: min(92vh, 860px);
+  background: #050308;
   overflow: hidden;
+  isolation: isolate;
 }
 /* LOCK Accueil — bande gauche 3 couleurs */
 .hero-band--left {
   position: absolute;
-  top: -6%;
-  left: -4%;
-  width: min(42%, 380px);
+  top: 0;
+  left: 0;
+  width: min(48vw, 620px);
+  height: 100%;
   z-index: 1;
   pointer-events: none;
 }
 .hero-band--left img {
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: cover;
+  object-position: left top;
   display: block;
-  mix-blend-mode: multiply;
-  opacity: 0.95;
 }
 /* LOCK Accueil — bande droite */
 .hero-band--right {
   position: absolute;
-  top: 8%;
-  right: -2%;
-  bottom: 6%;
-  width: 10px;
+  top: 0;
+  right: 0;
+  width: min(46vw, 580px);
+  height: 100%;
   z-index: 1;
   pointer-events: none;
-  border-radius: 999px;
-  background: linear-gradient(
-    180deg,
-    #f6d38a 0%,
-    #ff4fd8 42%,
-    #7c3aed 78%,
-    #22d3ee 100%
-  );
-  box-shadow:
-    0 0 18px #e708ce66,
-    0 0 36px #7c3aed44;
+  background:
+    radial-gradient(ellipse at 70% 55%, #e708ce55 0%, transparent 55%),
+    linear-gradient(
+      200deg,
+      #f6d38a 0%,
+      #ff4fd8 38%,
+      #7c3aed 72%,
+      #050308 100%
+    );
+  opacity: 0.85;
+  clip-path: polygon(28% 0, 100% 0, 100% 100%, 0 100%);
+}
+.hero-phone-full {
+  position: absolute;
+  z-index: 2;
+  right: 4vw;
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(46vw, 560px);
+  height: auto;
+  display: block;
+  max-height: 92%;
+  object-fit: contain;
+  filter: drop-shadow(0 20px 50px #e708ce55) drop-shadow(0 10px 28px #000a);
+}
+.hero {
+  position: relative;
+  min-height: 0;
+  display: block;
+  background: white;
+  border-radius: 27px;
+  box-shadow: 0 13px 55px #38326e0a;
+  isolation: isolate;
+  margin-top: 28px;
 }
 .hero-copy {
-  padding: 44px 0 44px 44px;
+  padding: 44px 44px 44px 44px;
   z-index: 2;
+  max-width: 720px;
 }
 /* LOCK Accueil — petite bande Afterline sous titre */
 .hero-title-band {
