@@ -3,9 +3,8 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
-  useState,
-  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import type { ProfileRoom } from "../../lib/rooms";
@@ -66,40 +65,206 @@ type Props = {
 const BASE = 1;
 const MAX = 1.42;
 const INFLUENCE = 96;
+const LIGHT_EASE = 0.16;
+const SCALE_EASE = 0.22;
+const SETTLE = 0.04;
 
 export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
   const navRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
   const mediaRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const pointer = useRef({ x: 50, y: 40, active: false });
-  const scalesRef = useRef(SALON_TILES.map(() => BASE));
-  const raf = useRef(0);
-  const [, bump] = useState(0);
+  const itemRefs = useRef<(HTMLLIElement | null)[]>([]);
+  const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const paint = useCallback(() => {
+  const light = useRef({
+    x: 50,
+    y: 36,
+    active: 0,
+    tx: 50,
+    ty: 36,
+    tActive: 0,
+  });
+  const scales = useRef(SALON_TILES.map(() => BASE));
+  const targetScales = useRef(SALON_TILES.map(() => BASE));
+  const raf = useRef(0);
+  const reduceMotion = useRef(false);
+  const compactRef = useRef(false);
+
+  const paintFrame = useCallback(() => {
     raf.current = 0;
-    bump((n) => (n + 1) % 1_000_000);
+    const nav = navRef.current;
+    if (!nav) return;
+
+    const L = light.current;
+    const ease = reduceMotion.current ? 1 : LIGHT_EASE;
+    const sEase = reduceMotion.current ? 1 : SCALE_EASE;
+
+    L.x += (L.tx - L.x) * ease;
+    L.y += (L.ty - L.y) * ease;
+    L.active += (L.tActive - L.active) * ease;
+
+    nav.style.setProperty("--lg-x", `${L.x}%`);
+    nav.style.setProperty("--lg-y", `${L.y}%`);
+    nav.style.setProperty("--lg-active", String(L.active));
+    nav.classList.toggle("is-lensing", L.active > 0.08);
+
+    let moving = Math.abs(L.tx - L.x) > SETTLE || Math.abs(L.ty - L.y) > SETTLE || Math.abs(L.tActive - L.active) > SETTLE;
+
+    for (let i = 0; i < SALON_TILES.length; i++) {
+      const cur = scales.current[i] ?? BASE;
+      const next = cur + ((targetScales.current[i] ?? BASE) - cur) * sEase;
+      scales.current[i] = next;
+      const li = itemRefs.current[i];
+      if (li) li.style.setProperty("--dock-scale", String(next));
+      if (Math.abs((targetScales.current[i] ?? BASE) - next) > SETTLE) moving = true;
+    }
+
+    if (moving && !reduceMotion.current) {
+      raf.current = requestAnimationFrame(paintFrame);
+    } else if (moving && reduceMotion.current) {
+      // Snap already applied with ease=1; ensure finals.
+      L.x = L.tx;
+      L.y = L.ty;
+      L.active = L.tActive;
+      nav.style.setProperty("--lg-x", `${L.x}%`);
+      nav.style.setProperty("--lg-y", `${L.y}%`);
+      nav.style.setProperty("--lg-active", String(L.active));
+      for (let i = 0; i < SALON_TILES.length; i++) {
+        scales.current[i] = targetScales.current[i] ?? BASE;
+        itemRefs.current[i]?.style.setProperty("--dock-scale", String(scales.current[i]));
+      }
+    }
   }, []);
 
   const schedule = useCallback(() => {
     if (raf.current) return;
-    raf.current = requestAnimationFrame(paint);
-  }, [paint]);
+    raf.current = requestAnimationFrame(paintFrame);
+  }, [paintFrame]);
+
+  const syncSelectionPill = useCallback(() => {
+    const list = listRef.current;
+    const pill = pillRef.current;
+    if (!list || !pill) return;
+    const idx = SALON_TILES.findIndex((t) => t.id === room);
+    const btn = buttonRefs.current[idx];
+    if (!btn) {
+      pill.style.opacity = "0";
+      return;
+    }
+    const listRect = list.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    const left = btnRect.left - listRect.left;
+    const width = btnRect.width;
+    const height = btnRect.height;
+    const top = btnRect.top - listRect.top;
+    pill.style.opacity = "1";
+    pill.style.width = `${width}px`;
+    pill.style.height = `${height}px`;
+    pill.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+  }, [room]);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const apply = () => {
+      reduceMotion.current = mq.matches;
+    };
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
 
   useEffect(() => () => {
     if (raf.current) cancelAnimationFrame(raf.current);
   }, []);
 
+  useLayoutEffect(() => {
+    syncSelectionPill();
+  }, [syncSelectionPill, room, variant]);
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const ro = new ResizeObserver(() => syncSelectionPill());
+    ro.observe(list);
+    window.addEventListener("resize", syncSelectionPill);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", syncSelectionPill);
+    };
+  }, [syncSelectionPill]);
+
+  // Scroll → compact pill (bottom variant only)
+  useEffect(() => {
+    if (variant !== "bottom") return;
+    const nav = navRef.current;
+    if (!nav) return;
+
+    let lastY = window.scrollY;
+    let scrollRaf = 0;
+    const THRESHOLD = 10;
+
+    const applyCompact = (next: boolean) => {
+      if (compactRef.current === next) return;
+      compactRef.current = next;
+      nav.classList.toggle("is-compact", next);
+      // Re-measure selection pill after layout settles
+      requestAnimationFrame(() => syncSelectionPill());
+    };
+
+    const onScroll = () => {
+      if (scrollRaf) return;
+      scrollRaf = requestAnimationFrame(() => {
+        scrollRaf = 0;
+        if (reduceMotion.current) {
+          applyCompact(false);
+          lastY = window.scrollY;
+          return;
+        }
+        const y = window.scrollY;
+        const dy = y - lastY;
+        if (y < 24) {
+          applyCompact(false);
+        } else if (dy > THRESHOLD) {
+          applyCompact(true);
+        } else if (dy < -THRESHOLD) {
+          applyCompact(false);
+        }
+        lastY = y;
+      });
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (scrollRaf) cancelAnimationFrame(scrollRaf);
+    };
+  }, [variant, syncSelectionPill]);
+
   const updateFromPoint = useCallback(
     (clientX: number, clientY: number, active = true) => {
       const nav = navRef.current;
       if (!nav) return;
+
+      if (reduceMotion.current) {
+        light.current.tActive = 0;
+        light.current.active = 0;
+        targetScales.current = SALON_TILES.map(() => BASE);
+        scales.current = SALON_TILES.map(() => BASE);
+        for (let i = 0; i < SALON_TILES.length; i++) {
+          itemRefs.current[i]?.style.setProperty("--dock-scale", "1");
+        }
+        nav.style.setProperty("--lg-active", "0");
+        nav.classList.remove("is-lensing");
+        return;
+      }
+
       const rect = nav.getBoundingClientRect();
-      pointer.current = {
-        active,
-        x: Math.min(100, Math.max(0, ((clientX - rect.left) / rect.width) * 100)),
-        y: Math.min(100, Math.max(0, ((clientY - rect.top) / rect.height) * 100)),
-      };
-      scalesRef.current = mediaRefs.current.map((node) => {
+      light.current.tx = Math.min(100, Math.max(0, ((clientX - rect.left) / Math.max(1, rect.width)) * 100));
+      light.current.ty = Math.min(100, Math.max(0, ((clientY - rect.top) / Math.max(1, rect.height)) * 100));
+      light.current.tActive = active ? 1 : 0;
+
+      targetScales.current = mediaRefs.current.map((node) => {
         if (!node || !active) return BASE;
         const r = node.getBoundingClientRect();
         const cx = r.left + r.width / 2;
@@ -108,6 +273,7 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
         const t = Math.max(0, 1 - dist / INFLUENCE);
         return BASE + (MAX - BASE) * t * t;
       });
+
       schedule();
     },
     [schedule],
@@ -120,24 +286,16 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
     updateFromPoint(event.clientX, event.clientY, true);
   };
   const onPointerLeave = () => {
-    pointer.current = { ...pointer.current, active: false };
-    scalesRef.current = SALON_TILES.map(() => BASE);
+    light.current.tActive = 0;
+    targetScales.current = SALON_TILES.map(() => BASE);
     schedule();
   };
-
-  const { x, y, active } = pointer.current;
-  const style = {
-    ["--lg-x" as string]: `${x}%`,
-    ["--lg-y" as string]: `${y}%`,
-    ["--lg-active" as string]: active ? "1" : "0",
-  } as CSSProperties;
 
   return (
     <nav
       ref={navRef}
-      className={`salon-image-nav salon-image-nav--${variant}${active ? " is-lensing" : ""}`}
+      className={`salon-image-nav salon-image-nav--${variant}`}
       aria-label="Changer de salon"
-      style={style}
       onPointerEnter={onPointerEnter}
       onPointerMove={onPointerMove}
       onPointerLeave={onPointerLeave}
@@ -146,17 +304,26 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
       <div className="salon-lg-shell" aria-hidden="true">
         <div className="salon-lg-frost" />
         <div className="salon-lg-specular" />
+        <div className="salon-lg-bevel" />
         <div className="salon-lg-rim" />
       </div>
 
-      <ul className="salon-image-nav-list">
+      <ul ref={listRef} className="salon-image-nav-list">
+        <span className="salon-lg-selection" ref={pillRef} aria-hidden="true" />
         {SALON_TILES.map((tile, index) => {
           const selected = room === tile.id;
-          const scale = scalesRef.current[index] ?? BASE;
           return (
-            <li key={tile.id} style={{ ["--dock-scale" as string]: scale }}>
+            <li
+              key={tile.id}
+              ref={(node) => {
+                itemRefs.current[index] = node;
+              }}
+            >
               <button
                 type="button"
+                ref={(node) => {
+                  buttonRefs.current[index] = node;
+                }}
                 className={`salon-image-tile${selected ? " is-active" : ""}`}
                 aria-pressed={selected}
                 aria-label={`${tile.label} — ${tile.sub}`}
