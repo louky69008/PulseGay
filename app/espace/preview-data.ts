@@ -21,7 +21,7 @@ const previewMembers: PreviewMember[] = [
   // —— Pulse Gay / Bi / Hétéro (général) ——
   { id: "milo", pseudo: "Milo", age: 28, city: "Lyon", bio: "Concerts et balades.", online: true, liked: true, distance: 850, instagramHandle: "milo_exemple", salons: ["general"], ...portrait(0) },
   { id: "sacha", pseudo: "Sacha", age: 31, city: "Lyon", bio: "Expo, jeux et sorties.", online: true, distance: 1200, salons: ["general"], ...portrait(1) },
-  { id: "elias", pseudo: "Élias", age: 27, city: "Villeurbanne", bio: "Photographie et voyage.", online: false, recentlyActive: true, distance: 3400, salons: ["general"], ...portrait(2) },
+  { id: "elias", pseudo: "Élias", age: 27, city: "Villeurbanne", bio: "Photographie et voyage.", online: false, recentlyActive: true, lastSeenAt: new Date(Date.now() - 25 * 60_000).toISOString(), distance: 3400, salons: ["general"], ...portrait(2) },
   { id: "ilyes", pseudo: "Ilyès", age: 30, city: "Lyon", bio: "Jazz, cuisine et groupes.", online: true, distance: 2100, salons: ["general"], ...portrait(5) },
   { id: "noe", pseudo: "Noé", age: 29, city: "Caluire", bio: "Brunch et terrasses.", online: false, distance: 5600, salons: ["general"], ...portrait(4) },
   { id: "karim", pseudo: "Karim", age: 32, city: "Lyon", bio: "Sport et cinéma.", online: true, distance: 980, salons: ["general"], ...portrait(3) },
