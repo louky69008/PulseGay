@@ -573,10 +573,15 @@ export function Discovery({
               <button className="discovery-profile-close" type="button" aria-label="Fermer le profil" onClick={() => dialog.current?.close()}><X size={20} /></button>
               <div className="discovery-profile-title">
                 <h2 id="discovery-profile-name">{person.pseudo}{person.age != null ? `, ${person.age} ans` : ""}</h2>
-                {(person.city || formatDistance(person.distance)) && (
+                {(person.district || person.city || formatDistance(person.distance)) && (
                   <p>
                     <MapPin size={15} aria-hidden="true" />{" "}
-                    {[person.city, formatDistance(person.distance)].filter(Boolean).join(" · ")}
+                    {[
+                      person.district?.trim() || person.city,
+                      formatDistance(person.distance),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </p>
                 )}
                 {person.gold && <p className="profile-gold">★ Membre Gold</p>}
