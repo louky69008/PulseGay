@@ -208,7 +208,7 @@ export function Discovery({
 
   return (
     <section
-      className={`discovery discovery-theme-${room === "after" ? "general" : room}`}
+      className={`discovery discovery-theme-${room}`}
       aria-label="Découvrir des membres"
       data-room={room}
     >
