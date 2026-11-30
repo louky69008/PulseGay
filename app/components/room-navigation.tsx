@@ -461,6 +461,17 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
       <div className="salon-image-nav-track">
         <span className="salon-lg-selection" ref={pillRef} aria-hidden="true" />
         <ul ref={listRef} className="salon-image-nav-list">
+          <li className="salon-image-nav-home">
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Lien natif vers l’accueil. */}
+            <a className="salon-image-tile salon-image-tile--home" href="/" aria-label="Accueil PulseGay">
+              <span className="salon-image-tile-media" aria-hidden="true">
+                <Home size={22} strokeWidth={2.1} />
+              </span>
+              <span className="salon-image-tile-label">
+                <strong>Accueil</strong>
+              </span>
+            </a>
+          </li>
           {SALON_TILES.map((tile, index) => {
             const selected = room === tile.id;
             return (
