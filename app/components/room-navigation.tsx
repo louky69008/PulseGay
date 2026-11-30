@@ -56,6 +56,54 @@ function shortLabel(id: SalonChoice) {
   return "After";
 }
 
+/** SDF rounded-rect displacement map — rim bend only (Apple Liquid Glass). */
+function makeDisplacementMap(w: number, h: number, radius: number, bezel: number): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return "";
+  const img = ctx.createImageData(w, h);
+  const r = Math.min(radius, w / 2, h / 2);
+
+  const sdf = (x: number, y: number) => {
+    const qx = Math.abs(x - w / 2) - (w / 2 - r);
+    const qy = Math.abs(y - h / 2) - (h / 2 - r);
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const inset = -sdf(x, y);
+      let dx = 0;
+      let dy = 0;
+      if (inset > 0 && inset < bezel) {
+        const nx = sdf(x + 1, y) - sdf(x - 1, y);
+        const ny = sdf(x, y + 1) - sdf(x, y - 1);
+        const len = Math.hypot(nx, ny) || 1;
+        const t = 1 - inset / bezel;
+        const strength = t * t * 0.85;
+        dx = (-nx / len) * strength;
+        dy = (-ny / len) * strength;
+      }
+      const i = (y * w + x) * 4;
+      img.data[i] = 128 + dx * 127;
+      img.data[i + 1] = 128 + dy * 127;
+      img.data[i + 2] = 128;
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvas.toDataURL();
+}
+
+function isChromium(): boolean {
+  const brands = (navigator as Navigator & { userAgentData?: { brands?: { brand: string }[] } })
+    .userAgentData?.brands;
+  if (brands?.some((b) => b.brand === "Chromium")) return true;
+  return /Chrome|Edg|OPR|Brave/i.test(navigator.userAgent) && !/Safari\/\d/.test(navigator.userAgent.replace(/Chrome.*$/, ""));
+}
+
 type Props = {
   room: SalonChoice;
   onChange: (room: SalonChoice) => void;
@@ -73,6 +121,8 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
   const navRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const pillRef = useRef<HTMLSpanElement>(null);
+  const feMapRef = useRef<SVGFEImageElement | null>(null);
+  const feDispRef = useRef<SVGFEDisplacementMapElement | null>(null);
   const mediaRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const itemRefs = useRef<(HTMLLIElement | null)[]>([]);
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -100,7 +150,7 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
     pill.style.transform = `translate3d(${btnRect.left - trackRect.left}px, ${btnRect.top - trackRect.top}px, 0)`;
   }, [room]);
 
-  // Single rAF loop: eased light + dock scales via CSS vars (no React re-render)
+  // Single rAF loop: eased specular + dock magnification (no parallel pointer system)
   useEffect(() => {
     const light = {
       x: 50,
@@ -227,6 +277,59 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
     return () => mq.removeEventListener("change", apply);
   }, []);
 
+  // Banner-owned Chromium refraction map (not shared)
+  useEffect(() => {
+    if (variant !== "bottom") return;
+    const nav = navRef.current;
+    const feMap = feMapRef.current;
+    const feDisp = feDispRef.current;
+    if (!nav || !feMap || !feDisp) return;
+
+    const reduceTransparency = window.matchMedia("(prefers-reduced-transparency: reduce)").matches;
+    const chromium = isChromium() && !reduceTransparency;
+    if (!chromium) {
+      nav.classList.remove("is-refracting");
+      return;
+    }
+
+    nav.classList.add("is-refracting");
+    let lastKey = "";
+    let mapRaf = 0;
+
+    const syncMap = () => {
+      const rect = nav.getBoundingClientRect();
+      const w = Math.max(2, Math.round(rect.width * (window.devicePixelRatio > 1.5 ? 1 : 1)));
+      const h = Math.max(2, Math.round(rect.height));
+      const radius = Math.min(w, h) / 2;
+      const bezel = Math.max(10, Math.round(Math.min(w, h) * 0.24));
+      const scale = Math.round(Math.min(42, Math.max(18, bezel * 1.35)));
+      const key = `${w}x${h}:${bezel}:${scale}`;
+      if (key === lastKey) return;
+      lastKey = key;
+      feMap.setAttribute("width", String(w));
+      feMap.setAttribute("height", String(h));
+      feMap.setAttribute("href", makeDisplacementMap(w, h, radius, bezel));
+      feDisp.setAttribute("scale", String(scale));
+    };
+
+    const scheduleMap = () => {
+      if (mapRaf) return;
+      mapRaf = requestAnimationFrame(() => {
+        mapRaf = 0;
+        syncMap();
+      });
+    };
+
+    scheduleMap();
+    const ro = new ResizeObserver(scheduleMap);
+    ro.observe(nav);
+    return () => {
+      if (mapRaf) cancelAnimationFrame(mapRaf);
+      ro.disconnect();
+      nav.classList.remove("is-refracting");
+    };
+  }, [variant]);
+
   useLayoutEffect(() => {
     syncSelectionPill();
   }, [syncSelectionPill, room, variant]);
@@ -309,6 +412,47 @@ export function RoomNavigation({ room, onChange, variant = "bottom" }: Props) {
       onPointerLeave={onPointerLeave}
       onPointerDown={onPointerEnter}
     >
+      {variant === "bottom" && (
+        <svg
+          className="salon-banner-lg-svg"
+          width="0"
+          height="0"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <defs>
+            <filter
+              id="salon-banner-lg-lens"
+              x="0%"
+              y="0%"
+              width="100%"
+              height="100%"
+              colorInterpolationFilters="sRGB"
+            >
+              <feImage
+                ref={feMapRef}
+                id="salon-banner-lg-map"
+                x="0"
+                y="0"
+                width="100%"
+                height="100%"
+                preserveAspectRatio="none"
+                result="map"
+              />
+              <feDisplacementMap
+                ref={feDispRef}
+                id="salon-banner-lg-disp"
+                in="SourceGraphic"
+                in2="map"
+                scale="28"
+                xChannelSelector="R"
+                yChannelSelector="G"
+              />
+            </filter>
+          </defs>
+        </svg>
+      )}
+
       <div className="salon-lg-shell" aria-hidden="true">
         <div className="salon-lg-frost" />
         <div className="salon-lg-specular" />
