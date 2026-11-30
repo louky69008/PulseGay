@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { LatLngTuple, Map as LeafletMap, Marker } from "leaflet";
 import { MapPin, Search, X } from "lucide-react";
 import "./location-share.css";
