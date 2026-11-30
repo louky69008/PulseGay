@@ -147,10 +147,10 @@ button {
   min-height: 49px;
 }
 .hero {
-  /* Maquette Freeform : jaune Pulse / rouge Pompeurs / violet Trans */
+  /* Capture 04:41 — jaune / rouge / violet (exact) */
   --salon-pulse: #fcb316;
   --salon-trav: #b0102a;
-  --salon-trans: #e90f6d;
+  --salon-trans: #c026ff;
   position: relative;
   min-height: 560px;
   display: flex;
