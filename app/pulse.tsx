@@ -1800,7 +1800,7 @@ export default function PulseApp({
                 onRoomChange={selectRoom}
                 visibleInRoom={data.account.rooms?.includes(room as ThemedRoom) ?? false}
                 onRoomVisibility={(visible) => void onRoomVisibility(visible)}
-                advancedFilters={rights.advancedFilters}
+                advancedFilters={preview || rights.advancedFilters}
                 updatedAt={dataUpdatedAt}
                 ownId={data.account.id}
                 ownCity={data.account.city}
