@@ -4,10 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test:migration": "cd .. && node scripts/migration-smoke.mjs",
     "hello": "tsx ./src/hello.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/node": "catalog:",
     "tsx": "catalog:"
   }

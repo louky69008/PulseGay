@@ -11,6 +11,17 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /page-context:
+    get:
+      operationId: getPageContext
+      summary: Member session and page access from the original PulseGay app
+      responses:
+        "200":
+          description: Current signed session and server-evaluated page permissions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageContext"
   /healthz:
     get:
       operationId: healthCheck
@@ -26,6 +37,29 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    PageContext:
+      type: object
+      required: [user, designer, moderator, memberAccess, queue, databaseMode]
+      properties:
+        user:
+          type: [object, "null"]
+          additionalProperties: true
+        designer:
+          type: boolean
+        moderator:
+          type: boolean
+        memberAccess:
+          type: integer
+          enum: [200, 401, 403, 503]
+        queue:
+          type: object
+          additionalProperties: true
+        stats:
+          type: [object, "null"]
+          additionalProperties: true
+        databaseMode:
+          type: string
+          enum: [local-development, cloudflare-d1]
     HealthStatus:
       type: object
       properties:

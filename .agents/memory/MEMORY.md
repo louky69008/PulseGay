@@ -1,0 +1,2 @@
+- [Imported database boundary](imported-database.md) — preserve the original D1 database; local preview data is isolated and not production data.
+- [Browser checks](environment-testing.md) — use the environment’s Chromium rather than assuming downloaded browsers can run on Nix.

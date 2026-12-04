@@ -1,0 +1,195 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1794380803245,
+      "tag": "0000_calm_thaddeus_ross",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1794381494179,
+      "tag": "0001_messy_hex",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1794384591051,
+      "tag": "0002_opposite_the_captain",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1794386311427,
+      "tag": "0003_watery_tyrannus",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1794388292465,
+      "tag": "0004_spicy_colossus",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1794393868228,
+      "tag": "0005_modern_spencer_smythe",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1794394002510,
+      "tag": "0006_busy_mongoose",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1794394067372,
+      "tag": "0007_fine_siren",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795077234413,
+      "tag": "0008_slippery_xavin",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795077430294,
+      "tag": "0009_quiet_pixie",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1795080065892,
+      "tag": "0010_skinny_human_fly",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1795363161702,
+      "tag": "0011_cooing_eddie_brock",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1795365983747,
+      "tag": "0012_same_exiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1795366030449,
+      "tag": "0013_massive_arclight",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1795366687897,
+      "tag": "0014_perfect_phantom_reporter",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1795367274816,
+      "tag": "0015_cold_night_thrasher",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1795367303344,
+      "tag": "0016_flat_mandrill",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1795367465855,
+      "tag": "0017_cynical_rocket_racer",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1795368316702,
+      "tag": "0018_shallow_wrecker",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1795374854506,
+      "tag": "0019_absurd_cyclops",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1795394710086,
+      "tag": "0020_kind_kulan_gath",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1795394816516,
+      "tag": "0021_motionless_vulture",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1795902392537,
+      "tag": "0022_password_resets",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1795902392920,
+      "tag": "0023_reset_session_security",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1795903811114,
+      "tag": "0024_email_verification",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1795910040641,
+      "tag": "0025_direct_advertisements",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1795915979077,
+      "tag": "0026_themed_rooms_after_listings",
+      "breakpoints": true
+    }
+  ]
+}

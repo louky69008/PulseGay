@@ -1,0 +1,1 @@
+ALTER TABLE `members` ADD `facebook_handle` text DEFAULT '' NOT NULL;
