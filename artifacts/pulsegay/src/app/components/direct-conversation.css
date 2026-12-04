@@ -1,0 +1,202 @@
+.modal-card.direct-conversation {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  color: var(--ink);
+  box-sizing: border-box;
+  width: min(calc(100% - 28px), 540px);
+  max-height: min(90vh, 640px);
+  max-height: min(90dvh, 640px);
+}
+
+.direct-conversation::backdrop {
+  background: #1307249c;
+}
+
+.direct-conversation-inner {
+  display: grid;
+  gap: 14px;
+  padding: clamp(14px, 4vw, 23px);
+  background: var(--surface);
+}
+
+.direct-conversation-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  align-items: start;
+  gap: 10px;
+}
+
+.direct-conversation-head h2 {
+  overflow-wrap: anywhere;
+}
+
+.direct-conversation-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.direct-conversation-head .direct-conversation-eyebrow {
+  color: #6020ad;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 5px;
+}
+
+.direct-conversation-close {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  background: var(--lavender);
+}
+
+.direct-conversation-log {
+  min-height: 110px;
+  max-height: min(42vh, 335px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--lavender);
+  padding: 12px;
+}
+
+.direct-conversation-empty {
+  margin: 22px 4px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.direct-conversation-message {
+  width: fit-content;
+  max-width: 90%;
+  margin: 0 0 8px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 3px 13px 13px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: start;
+}
+
+.direct-conversation-message:last-child {
+  margin-bottom: 0;
+}
+
+.direct-conversation-message.is-mine {
+  margin-inline-start: auto;
+  border-color: #dfcdf8;
+  border-radius: 13px 3px 13px 13px;
+  background: #eddefd;
+}
+
+.direct-conversation-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 3px 10px;
+  margin: 0 0 3px;
+  color: #665380;
+  font-size: 11px;
+}
+
+.direct-conversation-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.direct-conversation-report,
+.direct-conversation-error button {
+  background: transparent;
+  border: 0;
+  padding: 4px 0;
+  color: #842353;
+  text-decoration: underline;
+  font-size: 12px;
+}
+
+.direct-conversation-form {
+  display: grid;
+  gap: 6px;
+}
+
+.direct-conversation-form label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.direct-conversation-compose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.direct-conversation-compose textarea {
+  min-height: 50px;
+  max-height: 150px;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid #d5c9e6;
+  border-radius: 11px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.direct-conversation-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 10px;
+  color: #fff;
+  background: #6a1cc3;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.direct-conversation-send:disabled {
+  color: #65557c;
+  background: #eadff5;
+  cursor: not-allowed;
+}
+
+.direct-conversation button:focus-visible,
+.direct-conversation textarea:focus-visible,
+.direct-conversation-log:focus-visible {
+  outline: 2px solid #6a1cc3;
+  outline-offset: 2px;
+}
+
+.direct-conversation-error,
+.direct-conversation-note {
+  margin: 0;
+  font-size: 12px;
+  color: #842353;
+}
+
+.direct-conversation-note {
+  color: var(--muted);
+}
+
+.direct-conversation .conversation-compose-row textarea { resize: vertical; min-height: 39px; width: auto; }
+.direct-shared-photo { display: block; max-width: min(200px, 52vw); max-height: 210px; border-radius: 8px; }
+.direct-conversation-message audio { max-width: min(250px, 55vw); }

@@ -1,0 +1,27 @@
+.profile-about-editor > summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.profile-about-editor[open] > summary { margin-bottom: .65rem; }
+.profile-about-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .85rem;
+}
+.profile-about-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+}
+.profile-about-field > fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem .7rem;
+}
+.profile-about-field > label:first-child { margin: 0; }
+.profile-about-field .profile-about-visibility { margin-top: auto; }
+.profile-about-summary dd { overflow-wrap: anywhere; white-space: pre-line; }

@@ -1,0 +1,164 @@
+.match-strip {
+  padding: 18px 0 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.match-strip h3,
+.conversation-group h3,
+.conversation-heading {
+  margin: 0 0 13px;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.match-strip-list {
+  display: flex;
+  gap: 18px;
+  overflow-x: auto;
+  padding: 2px 2px 8px;
+}
+
+.match-strip-person {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  flex: 0 0 74px;
+  border: 0;
+  background: none;
+  color: #41376f;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.match-strip-person > span:last-child {
+  max-width: 74px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.match-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  overflow: visible;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #b526db, #7528f4);
+  color: white;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.match-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.match-online {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid white;
+  background: #25bd79;
+}
+
+.conversation-group { margin-top: 22px; }
+.conversation-heading { margin-top: 25px; }
+.match-thread { background: transparent; border-right: 0; border-bottom: 0; border-left: 0; }
+.match-thread .thread-copy { min-width: 0; }
+.match-thread .thread-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-time { color: #897e9c; font-size: 11px; white-space: nowrap; }
+
+.likes-tabs {
+  display: flex;
+  gap: 6px;
+  width: fit-content;
+  margin: 20px 0 12px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #f6f0fb;
+}
+
+.likes-tabs button {
+  padding: 9px 15px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #75698e;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.likes-tabs button.active {
+  background: white;
+  color: #9120c7;
+  box-shadow: 0 2px 8px #31144916;
+}
+
+.match-like-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 3px;
+  border-top: 1px solid var(--line);
+}
+
+.match-like-row > div {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.match-like-row strong { font-size: 14px; }
+.match-like-row small { color: var(--muted); font-size: 12px; }
+
+@media (max-width: 510px) {
+  .match-thread { gap: 10px; }
+  .thread-time { max-width: 72px; white-space: normal; text-align: right; }
+  .match-like-row { gap: 10px; }
+  .likes-tabs { width: 100%; }
+  .likes-tabs button { flex: 1; }
+}
+
+.message-chime-control { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin: .55rem 0 1rem; }
+.message-chime-control button { display: inline-flex; align-items: center; gap: .4rem; }
+.message-chime-control small { font-size: .85rem; }
+
+/* Fill the available height without drawing underneath the fixed navigation. */
+.app-shell:has(.likes-panel) { display: flex; flex-direction: column; min-height: 100dvh; }
+.app-main:has(> .likes-panel) { display: flex; flex: 1 0 auto; flex-direction: column; width: 100%; margin: 0 auto; }
+.likes-panel { box-sizing: border-box; width: 100%; flex: 1 0 auto; margin-inline: 0; }
+.likes-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.likes-panel-header h2 { margin: 0; }
+.likes-panel-header button { display: grid; place-items: center; width: 40px; height: 40px; color: #61238b; background: transparent; border: 0; border-radius: 50%; }
+.likes-panel .likes-tabs { width: 100%; margin-top: 12px; gap: 3px; }
+.likes-panel .likes-tabs button { flex: 1 1 0; min-width: max-content; padding-inline: 8px; }
+.likes-panel .likes-tabs .active { color: #a016d0; box-shadow: inset 0 0 0 1px #ca6be9; }
+.likes-count { display: inline-block; min-width: 19px; margin-left: 2px; padding: 2px 5px; border-radius: 999px; background: #d214a3; color: white; font-size: 11px; }
+.likes-search { display: block; width: 100%; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; }
+.likes-portrait-grid { max-width: 670px; margin-inline: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(5px, 1.5vw, 13px); }
+.likes-portrait { position: relative; aspect-ratio: 1.06; isolation: isolate; overflow: hidden; border-radius: 12px; background: #eaddf4; }
+.likes-portrait-open { width: 100%; height: 100%; display: block; padding: 0; border: 0; background: transparent; color: white; text-align: left; }
+.likes-portrait-open:focus-visible { outline: 3px solid #d464ff; outline-offset: -3px; }
+.likes-portrait-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background-size: cover; background-position: center; z-index: -2; }
+.likes-portrait-fallback { display: grid; place-items: center; font-size: clamp(26px, 6vw, 54px); font-weight: 800; background: linear-gradient(130deg,#d58cf1,#682caa); }
+.likes-portrait-open::after { content: ""; position: absolute; inset: 35% 0 0; z-index: -1; background: linear-gradient(transparent,#120520d9); pointer-events: none; }
+.likes-portrait-name { position: absolute; bottom: 8px; left: 8px; right: 37px; font-size: clamp(10px, 2.5vw, 16px); line-height: 1.15; font-weight: 750; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.likes-portrait-name i { display: inline-block; width: 7px; height: 7px; margin-left: 4px; background: #21de74; border-radius: 50%; }
+.likes-portrait-action { position: absolute; right: 6px; bottom: 6px; display: grid; place-items: center; width: 29px; height: 29px; padding: 0; border: 0; border-radius: 50%; background: #fff; color: #e420ad; box-shadow: 0 1px 5px #1f05333d; }
+@media (max-width: 420px) {
+  .likes-panel { padding-inline: 10px; }
+  .likes-portrait { border-radius: 8px; }
+  .likes-portrait-name { left: 5px; bottom: 6px; right: 28px; }
+  .likes-portrait-action { width: 22px; height: 22px; right: 4px; bottom: 4px; }
+  .likes-portrait-action svg { width: 13px; height: 13px; }
+}

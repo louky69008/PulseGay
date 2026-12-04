@@ -1,0 +1,97 @@
+.pg-swipe-deck {
+  width: min(100%, 24rem);
+  margin: 0 auto;
+  text-align: center;
+  overflow: clip;
+}
+.pg-swipe-instructions, .pg-swipe-keys, .pg-swipe-status {
+  margin: .45rem .4rem;
+  font-size: .9rem;
+  color: #675474;
+}
+.pg-swipe-card {
+  position: relative;
+  width: min(calc(100% - 1rem), 21rem);
+  aspect-ratio: 4 / 5;
+  margin: .7rem auto;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 1.15rem;
+  background: #482466;
+  box-shadow: 0 7px 22px #35124a36;
+  text-align: left;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  transition: transform 160ms ease-out;
+}
+.pg-swipe-card[data-dragging="true"] { cursor: grabbing; transition: none; }
+.pg-swipe-card:focus-visible { outline: 3px solid #8846bc; outline-offset: 3px; }
+.pg-swipe-card::after {
+  content: "";
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(transparent, #11101aed);
+  pointer-events: none;
+}
+.pg-swipe-portrait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background-image: radial-gradient(at 25% 15%, #ae6cd4, #512575 75%);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  color: #fff;
+  font-size: clamp(4rem, 18vw, 8rem);
+  font-weight: 750;
+}
+.pg-swipe-caption {
+  position: absolute;
+  z-index: 1;
+  inset: auto 1rem 1rem;
+  color: white;
+  text-shadow: 0 1px 5px #140b1d;
+}
+.pg-swipe-caption h3 { margin: 0; color: inherit; font-size: clamp(1.25rem, 6vw, 1.8rem); line-height: 1.12; }
+.pg-swipe-caption p { display: flex; align-items: center; gap: .3rem; margin: .3rem 0 0; color: inherit; }
+.pg-swipe-gesture-label {
+  position: absolute;
+  z-index: 2;
+  top: 1rem;
+  left: 1rem;
+  padding: .35rem .7rem;
+  font-weight: 750;
+  border-radius: .6rem;
+  background: #fff;
+  color: #512575;
+}
+.pg-swipe-gesture-label[data-direction="like"] { left: auto; right: 1rem; color: #9c2370; }
+.pg-swipe-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .55rem; margin: .85rem .5rem .3rem; }
+.pg-swipe-actions button {
+  min-height: 44px;
+  min-width: 7rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  padding: .45rem .75rem;
+  border: 1px solid #b898ce;
+  border-radius: 999px;
+  background: #fff;
+  color: #512575;
+  font-weight: 750;
+  cursor: pointer;
+}
+.pg-swipe-actions button + button { border-color: #6a2a91; background: #6a2a91; color: #fff; }
+.pg-swipe-actions button:disabled { opacity: .65; cursor: default; }
+.pg-swipe-keys { display: flex; align-items: center; justify-content: center; gap: .2rem; }
+.pg-swipe-status { min-height: 1.1em; }
+.pg-swipe-empty { padding: .9rem; }
+@media (prefers-reduced-motion: reduce) { .pg-swipe-card { transition: none; } }
+
+.likes-preview-mode { display: flex; justify-content: center; flex-wrap: wrap; gap: .45rem; margin-bottom: .75rem; }
+.likes-preview-mode button[aria-pressed="true"] { border-color: #9c58cf; background: #f3e7fb; color: #56217f; }
+.pg-swipe-deck[data-direction="vertical"] .pg-swipe-card { touch-action: pan-x; cursor: grab; }
+.pg-swipe-deck[data-direction="vertical"] .pg-swipe-gesture-label { inset: 14px 14px auto auto; transform: none; }

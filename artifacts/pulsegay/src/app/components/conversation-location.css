@@ -1,0 +1,36 @@
+.conversation-location { width: min(440px, calc(100% - 24px)); max-height: 92dvh; padding: 16px; border: 1px solid var(--line); border-radius: 17px; color: var(--ink); background: var(--surface, white); }
+.conversation-location::backdrop { background: #210c3590; }
+.conversation-location header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.conversation-location h2 { font-size: 1.12rem; margin: 0; }
+.conversation-location button { cursor: pointer; }
+.conversation-location button:disabled { cursor: default; opacity: .63; }
+.conversation-location header button, .conversation-location-search button, .conversation-location-actions button, .conversation-location li button { border: 1px solid var(--line); color: var(--ink); background: var(--lavender); padding: 7px 10px; border-radius: 9px; }
+.conversation-location-search { display: flex; gap: 6px; margin-block: 10px; }
+.conversation-location-search input { min-width: 0; flex: 1 1 auto; border: 1px solid var(--line); border-radius: 9px; padding: 8px; color: inherit; background: var(--surface, white); }
+.conversation-location ul { list-style: none; display: grid; gap: 4px; padding: 0; margin: 0 0 6px; }
+.conversation-location li button { width: 100%; text-align: start; }
+.conversation-location-map { min-height: min(32vh, 255px); border-radius: 12px; background: #f0eaf4; }
+.conversation-location-mapbox { margin-bottom: 8px; }
+.conversation-location-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+.conversation-location-actions button, .conversation-location > .button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.conversation-location > .button { width: 100%; }
+.conversation-location p { font-size: .82rem; margin-block: 8px; }
+
+.conversation-current-location { padding: 10px 12px; margin-block: 8px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface, white); color: var(--ink); }
+.conversation-current-location > div:first-child { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.conversation-current-pin { display: grid; place-items: center; min-height: 65px; border-radius: 10px; background: var(--lavender, #e6deed); color: #8429b3; }
+.conversation-current-location p { margin: 6px 0; font-size: .82rem; }
+.conversation-current-location > button { width: 100%; }
+.conversation-location-link { display: inline-flex; gap: 6px; align-items: center; }
+
+.conversation-location-message { width: min(230px, 52vw); }
+.conversation-location-message .conversation-location-link { display: grid; gap: 5px; text-decoration: none; color: inherit; }
+.conversation-location-link > strong { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.conversation-map-preview { aspect-ratio: 1.65; position: relative; border-radius: 12px; min-height: 65px; overflow: hidden; background: repeating-linear-gradient(45deg, #e8e1ee 0 11px, #eeeaf2 11px 20px); }
+.conversation-map-preview > img { display: block; width: 100%; height: 100%; }
+.conversation-map-marker { position: absolute; transform: translate(-50%, -80%); }
+.conversation-map-credit { position: absolute; right: 3px; bottom: 1px; margin: 0; background: #fffd; padding: 1px 3px; color: #28182e; font-size: 9px; }
+.conversation-location-address { font-size: .85rem; }
+.conversation-location-address small { display: block; }
+.conversation-address-options { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-block: 4px; font-size: .8rem; }
+.conversation-address-options button { background: var(--lavender, #f1e9fa); border: 1px solid var(--line); color: var(--ink); padding: 4px 7px; border-radius: 7px; }

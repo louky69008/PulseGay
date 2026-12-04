@@ -1,0 +1,17 @@
+.conversation-compose-row { display: flex; align-items: center; gap: 5px; width: 100%; }
+.conversation-compose-row > :is(input, textarea) { flex: 1 1 0; min-width: 0; }
+.conversation-tools { position: relative; display: flex; align-items: center; gap: 3px; flex: none; }
+.conversation-compose-row .conversation-tool-icon { display: inline-grid; place-items: center; width: 38px; min-height: 38px; padding: 0; color: var(--ink); background: var(--lavender); border: 1px solid var(--line); border-radius: 9px; }
+.conversation-tool-panel:not([hidden]) { position: absolute; z-index: 3; inset-inline-start: 0; bottom: calc(100% + 6px); width: min(270px, 72vw); padding: 9px; max-height: 43vh; overflow: auto; background: var(--surface, white); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 26px #24103c28; }
+.conversation-tool-panel [role="group"] { display: grid; gap: 3px; }
+.conversation-tool-panel [role="group"] > button { border: 0; text-align: start; border-radius: 7px; background: transparent; padding: 7px 8px; color: inherit; }
+.conversation-tool-panel [role="group"] > button:is(:hover, :focus-visible) { background: var(--lavender); }
+.conversation-tool-panel [role="group"] > .conversation-danger { color: #b51b40; }
+.conversation-tool-panel p { margin: 8px 0; }
+.conversation-tool-panel button.conversation-panel-close { float: right; padding: 0 6px; min-height: 0; color: var(--ink); background: transparent; }
+.conversation-photo-grid { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 0; }
+.conversation-photo-grid img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
+.conversation-photo-picker { display: grid; gap: 4px; padding-top: 6px; }
+.conversation-photo-picker input[type=file] { min-width: 0; max-width: 100%; padding: 3px; font-size: .75rem; }
+
+.conversation-video-thumbnail { min-height: 85px; aspect-ratio: 1; display: grid; place-items: center; background: var(--lavender); border-radius: 6px; color: var(--ink); font-size: .75rem; }

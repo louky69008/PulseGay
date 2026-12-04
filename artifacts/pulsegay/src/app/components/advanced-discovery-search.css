@@ -1,0 +1,67 @@
+.discovery-advanced {
+  margin: 0 0 1rem;
+  padding: clamp(.85rem, 3vw, 1.25rem);
+  border: 1px solid #ffffff22;
+  border-radius: 1rem;
+  background: #1b1429;
+  color: #f9f4ff;
+}
+.discovery-advanced h2 {
+  display: flex;
+  gap: .55rem;
+  align-items: center;
+  font-size: 1rem;
+  margin: 0 0 .85rem;
+}
+.discovery-advanced-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .8rem;
+}
+.discovery-advanced label {
+  display: grid;
+  align-content: start;
+  gap: .3rem;
+  font-size: .85rem;
+  min-width: 0;
+}
+.discovery-advanced input,
+.discovery-advanced select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+  border: 1px solid #ffffff36;
+  border-radius: .55rem;
+  background: #100b19;
+  color: #fff;
+  padding: .4rem .55rem;
+}
+.discovery-advanced-age {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .55rem;
+}
+.discovery-advanced-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .55rem;
+  margin-top: .9rem;
+}
+.discovery-advanced-actions button {
+  min-height: 2.5rem;
+  padding: .35rem .7rem;
+  border: 1px solid #ffffff36;
+  border-radius: .55rem;
+}
+.discovery-advanced-actions .discovery-advanced-submit {
+  background: #7136aa;
+  color: #fff;
+}
+.discovery-advanced input:focus-visible,
+.discovery-advanced select:focus-visible,
+.discovery-advanced button:focus-visible {
+  outline: 2px solid #ddb4ff;
+  outline-offset: 2px;
+}
