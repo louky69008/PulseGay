@@ -1,5 +1,6 @@
 export type SearchProfile = {
   gender?: string;
+  genderMore?: string[];
   mobility?: string;
   oralRole?: string;
   keywords?: string[];
@@ -38,9 +39,13 @@ export function matchesAdvancedDiscovery(
   const { searchProfile } = member;
   if (criteria.pseudo && !fold(member.pseudo).includes(fold(criteria.pseudo))) return false;
   if (criteria.city && !fold(member.city).includes(fold(criteria.city))) return false;
-  if (criteria.gender && criteria.gender !== searchProfile?.gender) return false;
-  if (criteria.mobility && criteria.mobility !== searchProfile?.mobility) return false;
-  if (includeOralRole && criteria.oralRole && criteria.oralRole !== searchProfile?.oralRole) return false;
+  const includes = (choices: string, value?: string) => !choices || Boolean(value && choices.split(",").includes(value));
+  if (criteria.gender && ![searchProfile?.gender, ...(searchProfile?.genderMore ?? [])].some((value) => includes(criteria.gender, value))) return false;
+  const allowedMobility = searchProfile?.mobility === "both" && criteria.mobility
+    ? criteria.mobility.split(",").some((choice) => ["both", "receives", "travels"].includes(choice))
+    : includes(criteria.mobility, searchProfile?.mobility);
+  if (!allowedMobility) return false;
+  if (includeOralRole && !includes(criteria.oralRole, searchProfile?.oralRole)) return false;
   const words = fold(criteria.keyword).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const publicCopy = fold([member.bio, ...(searchProfile?.keywords ?? [])].join(" "));

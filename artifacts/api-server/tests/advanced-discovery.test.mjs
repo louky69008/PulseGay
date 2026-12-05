@@ -41,3 +41,11 @@ test("recherche : plage d'âge vide ou cohérente, rejet des valeurs invalides",
   assert.equal(advancedAgeRange("18.5", ""), null);
   assert.equal(advancedAgeRange("17", "121"), null);
 });
+
+test("recherche : plusieurs choix au sein d’une catégorie et aucune déduction de données privées", () => {
+  const criteria = { ...emptyAdvancedDiscovery, gender: "homme,homme-trans", mobility: "receives", oralRole: "giving,both" };
+  const publicMember = { pseudo: "Milo", city: "Lyon", bio: null, searchProfile: { gender: "homme-trans", mobility: "both", oralRole: "both" } };
+  assert.equal(matchesAdvancedDiscovery(publicMember, criteria, true), true);
+  assert.equal(matchesAdvancedDiscovery({ ...publicMember, searchProfile: { ...publicMember.searchProfile, oralRole: "receiving" } }, criteria, true), false);
+  assert.equal(matchesAdvancedDiscovery({ ...publicMember, searchProfile: { gender: "homme-trans" } }, criteria, false), false);
+});

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -471,10 +472,10 @@ export default function PulseApp({
     if (preview) {
       setData((current) => ({
         ...current,
-        members: room === "general" ? (previewFixture?.members ?? []).map((member) => ({
+        members: (previewFixture?.members ?? []).filter((member) => room === "general" || member.previewRooms?.includes(room)).map((member) => ({
           ...member, favorite: current.favoriteMembers?.some((favorite) => favorite.id === member.id) ?? Boolean(member.favorite),
           liked: current.likedMembers?.some((liked) => liked.id === member.id) ?? Boolean(member.liked),
-        })) : [],
+        })),
         favoriteMembers: current.favoriteMembers ?? (previewFixture?.members ?? []).filter((member) => member.favorite),
         likedMembers: current.likedMembers ?? (previewFixture?.members ?? []).filter((member) => member.liked),
       }));
@@ -1439,21 +1440,18 @@ export default function PulseApp({
       setBusy(false);
     }
   };
-  const memberNavigation = (
-    <nav className="app-tabs" aria-label="Sections de l’espace membre">
-      {tabs.map(([key, label]) => (
-        <button
-          key={key}
-          className={tab === key ? "active" : ""}
-          aria-pressed={tab === key}
-          onClick={() => setTab(key)}
-          type="button"
-        >
-          {label}
-        </button>
-      ))}
-    </nav>
-  );
+  const memberNavigation = (gridSearch?: ReactNode) => {
+    const sectionTabs = tabs.map(([key, label]) => (
+      <button key={key} className={tab === key ? "active" : ""} aria-pressed={tab === key}
+        onClick={() => setTab(key)} type="button">{label}</button>
+    ));
+    return (
+      <nav className={gridSearch ? "app-tabs app-tabs-with-search" : "app-tabs"} aria-label="Sections de l’espace membre">
+        {gridSearch ? <div className="app-tabs-scroll">{sectionTabs}</div> : sectionTabs}
+        {gridSearch}
+      </nav>
+    );
+  };
   return (
     <div
       className={`app-shell ${tab === "members" && data.account ? "is-discovery" : ""}`}
@@ -1546,7 +1544,7 @@ export default function PulseApp({
           />
         ) : (
           <>
-            {tab !== "members" && memberNavigation}
+            {tab !== "members" && memberNavigation()}
             {tab === "discover" && (
               <section>
                 <RoomNavigation room="after" onChange={selectRoom} />

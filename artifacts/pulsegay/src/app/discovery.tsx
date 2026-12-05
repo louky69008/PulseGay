@@ -5,7 +5,11 @@ import {
   Bell,
   CalendarDays,
   CircleHelp,
+  Circle,
+  CircleDot,
+  Clock3,
   Handshake,
+  Compass,
   Map,
   Megaphone,
   Monitor,
@@ -34,7 +38,6 @@ import type { PublicProfileAbout } from "../lib/profile-about";
 type ProfilePhoto = { id: string; url: string; content_type: string; is_video: boolean };
 import { discoverySlots, type Advertisement } from "../lib/advertisements";
 import { SponsoredCard } from "./components/sponsored-card";
-import { RoomNavigation } from "./components/room-navigation";
 import { PROFILE_ROOMS, type ProfileRoom } from "../lib/rooms";
 import { filterDiscoveryMembers, isPresenceFilter, type DiscoveryFilter } from "../lib/discovery-filters";
 import { AdvancedDiscoverySearch } from "./components/advanced-discovery-search";
@@ -72,6 +75,8 @@ export type DiscoveryMember = {
   photos?: ProfilePhoto[];
   phrases?: string[];
   searchProfile?: SearchProfile;
+  /** Appartenance aux salons des seuls profils fictifs du concepteur. */
+  previewRooms?: Exclude<ProfileRoom, "general">[];
 };
 type Filter = DiscoveryFilter | "favorites";
 const filters: { id: Filter; label: string }[] = [
@@ -83,6 +88,10 @@ const filters: { id: Filter; label: string }[] = [
   { id: "new", label: "Nouveaux" },
   { id: "favorites", label: "Favoris" },
 ];
+const filterIcons = {
+  active: Compass, online: CircleDot, recent: Clock3, offline: Circle,
+  nearby: MapPin, new: Sparkles, favorites: Star,
+} as const;
 function PresenceDot({ member }: { member: Pick<DiscoveryMember, "online" | "recentlyActive" | "presenceVisible"> }) {
   if (member.presenceVisible === false || (!member.online && !member.recentlyActive && !member.presenceVisible)) return null;
   const presence = member.online ? "online" : member.recentlyActive ? "recent" : "offline";
@@ -163,7 +172,7 @@ export function Discovery({
   ownCity: string | null;
   busy: boolean;
   preview: boolean;
-  memberNavigation: ReactNode;
+  memberNavigation: (gridSearch?: ReactNode) => ReactNode;
   apartmentChills: { id: string; title: string; city: string; date: string }[];
   onApartmentChills: (title?: string) => void;
   notifications: number;
@@ -180,11 +189,18 @@ export function Discovery({
   onReport: (id: string) => void;
   onBlock: (member: DiscoveryMember) => void;
 }) {
+  const changeRoom = (next: ProfileRoom | "after") => {
+    setFiltersOpen(false);
+    onRoomChange?.(next);
+  };
   const [filter, setFilter] = useState<Filter>("active");
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [advancedSearch, setAdvancedSearch] = useState<AdvancedDiscoveryCriteria>(emptyAdvancedDiscovery);
+  const [searchesByRoom, setSearchesByRoom] = useState<Partial<Record<ProfileRoom, AdvancedDiscoveryCriteria>>>({});
+  const advancedSearch = searchesByRoom[room] ?? emptyAdvancedDiscovery;
+  const setAdvancedSearch = (criteria: AdvancedDiscoveryCriteria) =>
+    setSearchesByRoom((previous) => ({ ...previous, [room]: criteria }));
   const [lockedFilter, setLockedFilter] = useState(false);
   const [today] = useState(() => Date.now());
   const dialog = useRef<HTMLDialogElement>(null);
@@ -242,6 +258,38 @@ export function Discovery({
   useEffect(() => {
     if (selectedId && !selected) dialog.current?.close();
   }, [selectedId, selected]);
+
+  function renderMemberFilters() {
+    return (
+      <nav className="discovery-side-filters" aria-label="Filtres des membres">
+        {filters.map((item) => {
+          const Icon = filterIcons[item.id as keyof typeof filterIcons];
+          const locked = !advancedFilters && isPresenceFilter(item.id);
+          return (
+            <button type="button" key={item.id} className={activeFilter === item.id ? "active" : ""}
+              data-filter={item.id} aria-pressed={activeFilter === item.id} aria-disabled={locked}
+              aria-label={item.label}
+              title={locked ? `${item.label} · Réservé à Essentiel et Libre` : item.label}
+              onClick={() => {
+                if (locked) { setLockedFilter(true); return; }
+                setLockedFilter(false);
+                setFilter(item.id);
+              }}>
+              <Icon size={18} aria-hidden="true" />
+              {locked && <LockKeyhole size={10} aria-hidden="true" />}
+            </button>
+          );
+        })}
+      </nav>
+    );
+  }
+
+  const gridSearchButton = (
+    <button type="button" className="discovery-grid-search" aria-haspopup="dialog"
+      aria-controls="discovery-advanced-search" aria-label="Rechercher des membres" onClick={() => setFiltersOpen(true)}>
+      <Search size={16} aria-hidden="true" /> <span>Rechercher des membres</span>
+    </button>
+  );
 
   return (
     <section className="discovery" aria-label="Découvrir des membres">
@@ -358,11 +406,6 @@ export function Discovery({
           </nav>
         </div>
       </dialog>
-      {onRoomChange && (
-        <div ref={roomNavigationRef} tabIndex={-1} aria-label="Choisir un salon">
-          <RoomNavigation room={room} onChange={onRoomChange} />
-        </div>
-      )}
       {room !== "general" && <div className="discovery-filter-info">
         <p>{PROFILE_ROOMS.find((entry) => entry.id === room)?.description}</p>
         <label className="consent-label"><input type="checkbox" checked={visibleInRoom} disabled={busy} onChange={(event) => onRoomVisibility?.(event.target.checked)} />
@@ -383,36 +426,18 @@ export function Discovery({
           />
         </div>
       )}
-      <nav className="discovery-filters" aria-label="Filtres des membres">
-        {filters.map((item) => (
-          <button
-            type="button"
-            key={item.id}
-            className={activeFilter === item.id ? "active" : ""}
-            aria-pressed={activeFilter === item.id}
-            aria-disabled={!advancedFilters && isPresenceFilter(item.id)}
-            title={!advancedFilters && isPresenceFilter(item.id) ? "Réservé à Essentiel et Libre" : undefined}
-            onClick={() => {
-              if (!advancedFilters && isPresenceFilter(item.id)) { setLockedFilter(true); return; }
-              setLockedFilter(false); setFilter(item.id);
-            }}
-          >
-            {item.label}{!advancedFilters && isPresenceFilter(item.id) && <> <LockKeyhole size={10} aria-hidden="true" /></>}
-          </button>
-        ))}
-      </nav>
       {!advancedFilters && <p className="discovery-filter-info" role={lockedFilter ? "status" : undefined}>
         Gratuit : jusqu’à 50 profils, actifs puis connexions récentes, actualisés automatiquement.
         {" "}<a href="/abonnement">Essentiel ou Libre débloquent les filtres En ligne, Récents, Hors ligne et Âge.</a>
       </p>}
       {filtersOpen && (
-        <AdvancedDiscoverySearch enabled={advancedFilters} criteria={advancedSearch} currentFilter={activeFilter}
-          includeOralRole={includeOralRole}
+        <AdvancedDiscoverySearch key={room} enabled={advancedFilters} criteria={advancedSearch} currentFilter={activeFilter}
+          room={room} preview={preview} onClose={() => setFiltersOpen(false)}
           onApply={(criteria, presence) => {
             setAdvancedSearch(criteria);
             if (presence) setFilter(presence);
           }}
-          onReset={() => setAdvancedSearch(emptyAdvancedDiscovery)} />
+          onReset={() => { setAdvancedSearch(emptyAdvancedDiscovery); setFilter("active"); }} />
       )}
       <div className="discovery-intro">
         <h1>{room === "general" ? "Découvrir" : PROFILE_ROOMS.find((entry) => entry.id === room)?.label}</h1>
@@ -450,7 +475,20 @@ export function Discovery({
             : ". Ajoute ta ville dans ton profil pour utiliser ce filtre."}
         </p>
       )}
-      {memberNavigation}
+      {memberNavigation(onRoomChange ? undefined : gridSearchButton)}
+      {onRoomChange && (
+        <div className="discovery-room-picker" ref={roomNavigationRef} tabIndex={-1}>
+          <div className="discovery-room-bar">
+            <nav aria-label="Choisir un salon de profils" className="discovery-room-pills">
+              {PROFILE_ROOMS.map(({ id, label }) => (
+                <button key={id} type="button" className="discovery-room-pill" data-room={id}
+                  aria-pressed={room === id} onClick={() => changeRoom(id)}>{label}</button>
+              ))}
+            </nav>
+            {gridSearchButton}
+          </div>
+        </div>
+      )}
       <div className="discovery-results">
         <div className="discovery-menu-rail">
           <button type="button" className="discovery-menu-trigger" aria-label="Ouvrir mon menu PulseGay"
@@ -460,6 +498,7 @@ export function Discovery({
             }}>
             <Menu size={23} aria-hidden="true" />
           </button>
+          {renderMemberFilters()}
         </div>
         <div className="discovery-results-content">
           {shown.length ? (
